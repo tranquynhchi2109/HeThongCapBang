@@ -9,17 +9,17 @@ import Notifications from './components/Notifications';
 const App: React.FC = () => {
   const [currentAccount, setCurrentAccount] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState(false);
-  const [view, setView] = useState<ViewState>(ViewState.LANDING);
+  const [view, setView] = useState<ViewState>(() => new URLSearchParams(window.location.search).has('verify') ? ViewState.PUBLIC_VERIFY : ViewState.LANDING);
   const [adminTab, setAdminTab] = useState<'dashboard' | 'mint' | 'manage' | 'batch' | 'history'>('dashboard');
   const [showNotifications, setShowNotifications] = useState(false);
 
   const handleLogin = async () => {
     try {
       const account = await connectWallet();
-      setCurrentAccount(account);
       
       const owner = await getContractOwner();
       const isUserAdmin = account.toLowerCase() === owner.toLowerCase();
+      setCurrentAccount(account);
       setIsAdmin(isUserAdmin);
 
       if (isUserAdmin) {
@@ -29,15 +29,25 @@ const App: React.FC = () => {
       }
     } catch (error) {
       console.error("Đăng nhập thất bại", error);
-      alert("Không thể kết nối ví. Vui lòng đảm bảo MetaMask đã được cài đặt.");
+      alert(error instanceof Error ? error.message : 'Không thể kết nối ví');
     }
   };
 
   const handleLogout = () => {
     setCurrentAccount('');
     setIsAdmin(false);
+    setShowNotifications(false);
     setView(ViewState.LANDING);
   };
+
+  useEffect(() => {
+    const eth = window.ethereum;
+    if (!eth?.on) return;
+    const reset = () => { setCurrentAccount(''); setIsAdmin(false); setShowNotifications(false); setView(ViewState.LANDING); };
+    eth.on('accountsChanged', reset);
+    eth.on('chainChanged', reset);
+    return () => { eth.removeListener('accountsChanged', reset); eth.removeListener('chainChanged', reset); };
+  }, []);
 
   const renderNav = () => (
     <nav className="bg-blue-900 text-white shadow-lg sticky top-0 z-50">

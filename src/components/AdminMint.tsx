@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { CertificateStruct } from '../types';
-import { signCertificateData, mintCertificate } from '../service/ethereum';
+import { mintSignedCertificate } from '../service/ethereum';
 
 const AdminMint: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -94,7 +93,7 @@ const AdminMint: React.FC = () => {
     // Footer
     ctx.fillStyle = '#9ca3af';
     ctx.font = '11px Arial';
-    ctx.fillText('Xác thực tại: qnu-certificate.vercel.app/verify', width / 2, 575);
+    ctx.fillText('Xác thực tại: ' + window.location.origin + '?verify=' + formData.tokenId + '', width / 2, 575);
   };
 
   // Tải xuống hình chứng chỉ
@@ -112,29 +111,10 @@ const AdminMint: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const tokenIdNum = parseInt(formData.tokenId);
-
-      // 1. Sign Data
-      console.log("Signing data...");
-      const signature = await signCertificateData(
-        tokenIdNum, 
-        formData.studentName, 
-        formData.courseName
-      );
-
-      // 2. Prepare Struct - không lưu hình, chỉ lưu thông tin
-      const certData: CertificateStruct = {
-        studentName: formData.studentName,
-        courseName: formData.courseName,
-        grade: formData.grade,
-        imageURL: '', // Không lưu hình lên blockchain
-        issueDate: 0n,
-        signature: signature
-      };
-
-      // 3. Send Transaction
-      console.log("Sending transaction...");
-      await mintCertificate(formData.receiver, tokenIdNum, certData);
+      const tokenIdNum = Number(formData.tokenId);
+      await mintSignedCertificate(formData.receiver, tokenIdNum, {
+        studentName:formData.studentName, courseName:formData.courseName, grade:formData.grade, imageURL:''
+      });
       
       alert("Cấp chứng chỉ thành công!");
       setFormData({

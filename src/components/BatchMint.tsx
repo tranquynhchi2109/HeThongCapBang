@@ -42,13 +42,14 @@ const BatchMint: React.FC = () => {
     };
 
     const handleStartBatch = async () => {
-        if (items.length === 0) return;
+        const pending = items.map((item, index) => ({item,index})).filter(x=>x.item.status !== 'success');
+        if (pending.length === 0) return;
         
         setIsProcessing(true);
-        setProgress({ current: 0, total: items.length });
+        setProgress({ current: 0, total: pending.length });
 
-        await batchMintCertificates(
-            items.map(item => ({
+        try { await batchMintCertificates(
+            pending.map(({item}) => ({
                 receiver: item.receiver,
                 tokenId: item.tokenId,
                 studentName: item.studentName,
@@ -58,16 +59,17 @@ const BatchMint: React.FC = () => {
             })),
             (index, status, error) => {
                 setItems(prev => prev.map((item, i) => 
-                    i === index ? { ...item, status, error } : item
+                    i === pending[index].index ? { ...item, status, error } : item
                 ));
                 setProgress(prev => ({ ...prev, current: index + 1 }));
             }
         );
 
-        setIsProcessing(false);
+        } finally { setIsProcessing(false); }
     };
 
     const handleRemoveItem = (index: number) => {
+        if (isProcessing) return;
         setItems(prev => prev.filter((_, i) => i !== index));
     };
 
@@ -126,6 +128,7 @@ const BatchMint: React.FC = () => {
                     <input
                         ref={fileInputRef}
                         type="file"
+                        disabled={isProcessing}
                         accept=".xlsx,.xls"
                         onChange={handleFileUpload}
                         className="hidden"

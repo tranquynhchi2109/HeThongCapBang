@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { CertificateData, CertificateStruct } from '../types';
-import { fetchAllCertificates, getContract } from '../service/ethereum';
+import { CertificateData } from '../types';
+import { fetchMyCertificates } from '../service/ethereum';
 import CertificateCard from './CertificateCard';
 
 interface UserPortfolioProps {
@@ -21,21 +21,7 @@ const UserPortfolio: React.FC<UserPortfolioProps> = ({ account }) => {
     const loadMyCertificates = async () => {
         setLoading(true);
         try {
-            // Because the basic contract 'getCertificatesByOwner' returns structs without IDs,
-            // and we need IDs to be robust, we reuse the event fetching logic from 'fetchAll' 
-            // and filter in memory for the demo. In a production app with Indexer (The Graph), this is easier.
-            const allCerts = await fetchAllCertificates();
-            const contract = await getContract();
-            
-            // Filter by owner
-            const ownedCerts: CertificateData[] = [];
-            for (const cert of allCerts) {
-                const owner = await contract.ownerOf(cert.tokenId);
-                if (owner.toLowerCase() === account.toLowerCase()) {
-                    ownedCerts.push(cert);
-                }
-            }
-            setMyCerts(ownedCerts);
+            setMyCerts(await fetchMyCertificates(account));
         } catch (error) {
             console.error("Error loading portfolio", error);
         } finally {
@@ -45,7 +31,7 @@ const UserPortfolio: React.FC<UserPortfolioProps> = ({ account }) => {
 
     // Tải xuống chứng chỉ dưới dạng hình ảnh
     const handleDownload = async () => {
-        if (!selectedCert) return;
+        if (!selectedCert || selectedCert.status === 'revoked') return;
         
         // Tạo canvas để vẽ chứng chỉ
         const canvas = document.createElement('canvas');
@@ -113,7 +99,7 @@ const UserPortfolio: React.FC<UserPortfolioProps> = ({ account }) => {
         // Footer
         ctx.fillStyle = '#9ca3af';
         ctx.font = '10px Arial';
-        ctx.fillText('Xác thực tại: localhost:5173/verify', canvas.width / 2, 570);
+        ctx.fillText('Xác thực tại: ' + window.location.origin + '?verify=' + selectedCert.tokenId + '', canvas.width / 2, 570);
 
         // Download
         const link = document.createElement('a');
@@ -218,7 +204,7 @@ const UserPortfolio: React.FC<UserPortfolioProps> = ({ account }) => {
 
                             <div className="mt-6 flex space-x-3">
                                 <button 
-                                    onClick={handleDownload}
+                                    onClick={handleDownload} disabled={selectedCert.status === 'revoked'}
                                     className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold py-2 px-4 rounded transition flex items-center justify-center gap-2"
                                 >
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -228,7 +214,7 @@ const UserPortfolio: React.FC<UserPortfolioProps> = ({ account }) => {
                                 </button>
                                 <div className="relative flex-1">
                                     <button 
-                                        onClick={() => setShowShareMenu(!showShareMenu)}
+                                        onClick={() => setShowShareMenu(!showShareMenu)} disabled={selectedCert.status === 'revoked'}
                                         className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded transition flex items-center justify-center gap-2"
                                     >
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

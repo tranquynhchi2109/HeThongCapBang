@@ -35,7 +35,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab, onChangeTab 
     const handleRevoke = async (id: number) => {
         if(!confirm(`Bạn có chắc chắn muốn thu hồi Token ID ${id}? Hành động này không thể hoàn tác.`)) return;
         try {
-            await burnCertificate(id);
+            const reason = prompt('Nhập lý do thu hồi chứng chỉ:');
+            if (!reason?.trim()) return;
+            await burnCertificate(id, reason);
             alert("Thu hồi thành công");
             loadData();
         } catch (error) {
@@ -94,11 +96,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab, onChangeTab 
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                     <button 
-                                        onClick={() => handleRevoke(cert.tokenId)}
+                                        onClick={() => handleRevoke(cert.tokenId)} disabled={cert.status === 'revoked'}
                                         className="text-red-600 hover:text-red-900 bg-red-100 px-3 py-1 rounded-full"
-                                    >
-                                        Thu hồi
-                                    </button>
+                                    >{cert.status === 'revoked' ? 'Đã thu hồi' : 'Thu hồi'}</button>
                                 </td>
                             </tr>
                         ))}

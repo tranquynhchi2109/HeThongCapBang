@@ -1,119 +1,22 @@
-# 🎓 QNU Blockchain Certificate
+# HeThongCapBang — QNU Blockchain Certificate
 
-Hệ thống quản lý và xác thực chứng chỉ học thuật trên nền tảng Blockchain Ethereum.
+Bản nâng cấp độc lập từ [blockchain-certificat](https://github.com/NguyenNgocHai2811/blockchain-certificat), commit gốc `fe45f50a78114c60046ca36041388907233dfbdf`. Nhánh `original-backup` giữ nguyên nội dung gốc.
 
-![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?logo=typescript)
-![Ethereum](https://img.shields.io/badge/Ethereum-Sepolia-627EEA?logo=ethereum)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.0-06B6D4?logo=tailwindcss)
+## Phiên bản hiện tại
+React/Vite, Ethers v6, Solidity 0.8.20+, Sepolia. Smart Contract V2 là registry chứng chỉ không chuyển nhượng, không tuyên bố tuân thủ đầy đủ ERC-721. Chữ ký bao phủ metadata, người nhận, issuer, chain ID và địa chỉ contract. Thu hồi giữ nguyên metadata và ID, không được cấp lại ID cũ. Tra cứu công khai bằng RPC chỉ đọc.
 
-## ✨ Tính năng
+## Chạy thử
+1. Dùng Node.js phù hợp với Vite 7 (Node 20.19+ hoặc 22.12+).
+2. `npm ci`
+3. Deploy **code.sol V2** bằng Remix trên Ethereum Sepolia, bằng ví quản trị. Không sử dụng địa chỉ contract cũ.
+4. Sao chép `.env.example` thành `.env.local`, điền `VITE_CONTRACT_ADDRESS`, RPC Sepolia (tùy chọn) và `VITE_DEPLOYMENT_BLOCK` (block triển khai, để tối ưu lịch sử).
+5. `npm run dev`; `npm run build` tạo thư mục dist.
 
-### 👨‍💼 Quản trị viên (Admin)
-- **Cấp chứng chỉ** - Tạo và ký chứng chỉ NFT cho sinh viên
-- **Cấp hàng loạt** - Import danh sách từ Excel để cấp nhiều chứng chỉ cùng lúc
-- **Quản lý** - Xem danh sách và thu hồi chứng chỉ khi cần
-- **Lịch sử giao dịch** - Theo dõi tất cả hoạt động trên blockchain
-
-### 👨‍🎓 Sinh viên
-- **Xem chứng chỉ** - Danh sách tất cả chứng chỉ đã nhận
-- **Chi tiết chứng chỉ** - Thông tin đầy đủ và chữ ký số
-- **Thông báo** - Nhận thông báo khi có chứng chỉ mới
-
-### 🔍 Công khai
-- **Xác thực chứng chỉ** - Bất kỳ ai cũng có thể xác minh tính hợp lệ của chứng chỉ
-
-## 🛠️ Công nghệ
-
-| Frontend | Blockchain | Styling |
-|----------|------------|---------|
-| React 19 | Ethers.js 6 | Tailwind CSS |
-| TypeScript | Solidity | CSS Modules |
-| Vite | MetaMask | |
-
-## 🚀 Cài đặt
-
-### Yêu cầu
-- Node.js 18+
-- MetaMask extension
-- Sepolia testnet ETH
-
-### Bước 1: Clone và cài đặt dependencies
-
-```bash
-git clone <repo-url>
-cd blockchain-certificat
-npm install
-```
-
-### Bước 2: Cấu hình Smart Contract
-
-Mở file `src/constrait.ts` và cập nhật:
-
-```typescript
-export const CONTRACT_ADDRESS = "0x..."; // Địa chỉ contract đã deploy
-export const CONTRACT_ABI = [...]; // ABI của contract
-```
-
-### Bước 3: Chạy ứng dụng
-
-```bash
-npm run dev
-```
-
-Truy cập http://localhost:5173
-
-## 📁 Cấu trúc dự án
-
-```
-src/
-├── components/
-│   ├── AdminDashboard.tsx   # Bảng điều khiển admin
-│   ├── AdminMint.tsx        # Form cấp chứng chỉ đơn
-│   ├── BatchMint.tsx        # Cấp chứng chỉ hàng loạt
-│   ├── TransactionHistory.tsx # Lịch sử giao dịch
-│   ├── Notifications.tsx    # Thông báo cho sinh viên
-│   ├── PublicVerify.tsx     # Xác thực công khai
-│   └── UserPortfolio.tsx    # Danh sách chứng chỉ sinh viên
-├── service/
-│   └── ethereum.ts          # Tương tác với blockchain
-├── App.tsx                  # Component chính
-├── types.ts                 # TypeScript interfaces
-└── constrait.ts             # Cấu hình contract
-```
-
-## 📋 Hướng dẫn sử dụng
-
-### Cấp chứng chỉ hàng loạt
-
-1. Vào tab **"Cấp hàng loạt"**
-2. Tải file mẫu Excel
-3. Điền thông tin sinh viên theo mẫu:
-
-| Địa chỉ ví | Token ID | Tên sinh viên | Khóa học | Xếp loại | URL hình ảnh |
-|------------|----------|---------------|----------|----------|--------------|
-| 0x1234... | 1 | Nguyễn Văn A | CNTT | Xuất sắc | https://... |
-
-4. Upload file và nhấn **"Bắt đầu cấp"**
-5. Ký từng giao dịch trên MetaMask
-
-### Xác thực chứng chỉ
-
-1. Truy cập trang **"Xác Thực"**
-2. Nhập Token ID của chứng chỉ
-3. Hệ thống sẽ kiểm tra trên blockchain và hiển thị kết quả
-
-## 🔐 Bảo mật
-
-- Chứng chỉ được ký số bởi admin (owner của contract)
-- Dữ liệu lưu trữ vĩnh viễn trên Ethereum blockchain
-- Không thể giả mạo hoặc chỉnh sửa sau khi cấp
-- Chỉ admin mới có quyền cấp và thu hồi
-
-## 📄 License
-
-MIT License - Xem file [LICENSE](LICENSE) để biết thêm chi tiết.
-
----
-
-Phát triển bởi **QNU** | Triển khai trên **Ethereum Sepolia Testnet**
+## Giới hạn và việc cần tiếp tục
+- Chưa biên dịch/kiểm thử V2 và chưa deploy; cần kiểm tra bằng Remix trước khi dùng.
+- Vite build transpile TypeScript, chưa có bước kiểm tra kiểu riêng.
+- Chỉ dùng dữ liệu giả: tên, khóa học và xếp loại đang lưu công khai trên Sepolia. Chưa hoàn thành thiết kế off-chain bảo vệ dữ liệu cá nhân.
+- IPFS, PDF/QR, bộ test tự động, indexer sự kiện và giao diện mới chưa hoàn thành.
+- Các tài liệu smart-contract-explanation.md và usecare.md thuộc bản cũ, xem nhánh original-backup để đối chiếu.
+- Cấp từ Excel vẫn gửi từng giao dịch, không phải atomic batch. Không lưu private key trong frontend.
+- Cần xác minh thực tế các luồng mint, revoke, verify, lỗi RPC và đổi ví.

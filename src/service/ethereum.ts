@@ -1,198 +1,89 @@
 import { ethers } from 'ethers';
-import { CONTRACT_ABI, CONTRACT_ADDRESS } from '../constrait';
-import { CertificateStruct, CertificateData, TransactionHistory, Notification } from '../types';
+import { CONTRACT_ABI, CONTRACT_ADDRESS, RPC_URL, CHAIN_ID } from '../constrait';
+import type { CertificateStruct, CertificateData, TransactionHistory, Notification } from '../types';
 
-let provider: ethers.BrowserProvider | null = null;
-let contract: ethers.Contract | null = null;
-let signer: ethers.JsonRpcSigner | null = null;
-
-export const initializeProvider = async () => {
-  if (window.ethereum) {
-    provider = new ethers.BrowserProvider(window.ethereum);
-    signer = await provider.getSigner();
-    contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, signer);
-    return { provider, signer, contract };
-  } else {
-    throw new Error("MetaMask not found");
-  }
+const readProvider = new ethers.JsonRpcProvider(RPC_URL, Number(CHAIN_ID));
+const checkId = (id: number) => {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Token ID phải là số nguyên dương an toàn');
 };
-
+const configuredAddress = () => {
+  if (!ethers.isAddress(CONTRACT_ADDRESS) || CONTRACT_ADDRESS === ethers.ZeroAddress) throw new Error('Chưa cấu hình địa chỉ Smart Contract V2 trong .env');
+  return CONTRACT_ADDRESS;
+};
 export const getContract = async () => {
-  if (!contract) {
-    await initializeProvider();
-  }
-  return contract!;
+  const addr = configuredAddress();
+  const c = new ethers.Contract(addr, CONTRACT_ABI, readProvider);
+  if (await c.VERSION() !== 2n) throw new Error('Smart Contract không đúng phiên bản V2');
+  return c;
 };
-
-export const getSigner = async () => {
-    if (!signer) {
-        await initializeProvider();
-    }
-    return signer!;
-}
-
+const wallet = async () => {
+  if (!window.ethereum) throw new Error('Chưa cài MetaMask');
+  const provider = new ethers.BrowserProvider(window.ethereum);
+  if ((await provider.getNetwork()).chainId !== CHAIN_ID) throw new Error('Vui lòng chuyển MetaMask sang Sepolia');
+  return provider;
+};
 export const connectWallet = async (): Promise<string> => {
-  if (!window.ethereum) throw new Error("No crypto wallet found");
-  const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-  await initializeProvider();
-  return accounts[0];
+  if (!window.ethereum) throw new Error('Chưa cài MetaMask');
+  await window.ethereum.request({ method: 'eth_requestAccounts' });
+  return (await (await wallet()).getSigner()).getAddress();
 };
-
-export const getContractOwner = async (): Promise<string> => {
+export const getContractOwner = async (): Promise<string> => (await getContract()).owner();
+const issuer = async () => {
   const c = await getContract();
-  return await c.owner();
+  const provider = await wallet();
+  const signer = await provider.getSigner();
+  if ((await signer.getAddress()).toLowerCase() !== (await c.owner()).toLowerCase()) throw new Error('Chỉ ví cấp phát được phép thao tác');
+  return { c, signer, write: c.connect(signer) as ethers.Contract };
 };
-
-export const signCertificateData = async (tokenId: number, studentName: string, courseName: string): Promise<string> => {
-  const s = await getSigner();
-  
-  // Create hash matching the smart contract logic: 
-  // keccak256(abi.encodePacked(tokenId, studentName, courseName))
-  const messageHash = ethers.solidityPackedKeccak256(
-    ["uint256", "string", "string"],
-    [tokenId, studentName, courseName]
-  );
-  
-  // Sign the bytes (this adds the Ethereum prefix automatically)
-  const signature = await s.signMessage(ethers.getBytes(messageHash));
-  return signature;
-};
-
-export const mintCertificate = async (to: string, tokenId: number, data: CertificateStruct) => {
-  const c = await getContract();
-  const tx = await c.safeMint(to, tokenId, data);
+export const mintSignedCertificate = async (to: string, tokenId: number, metadata: Omit<CertificateStruct, 'signature' | 'issueDate'>) => {
+  checkId(tokenId);
+  if (!ethers.isAddress(to) || to === ethers.ZeroAddress) throw new Error('Địa chỉ ví không hợp lệ');
+  const studentName = metadata.studentName.trim(), courseName = metadata.courseName.trim(), grade = metadata.grade.trim(), imageURL = metadata.imageURL;
+  if (!studentName || !courseName || !grade) throw new Error('Thiếu thông tin chứng chỉ');
+  const { c, signer, write } = await issuer();
+  if (await c.certificateStatus(tokenId) !== 0n) throw new Error('Token ID đã từng được cấp');
+  const latest = await readProvider.getBlock('latest');
+  if (!latest) throw new Error('Không đọc được block mới nhất');
+  const issueDate = BigInt(latest.timestamp);
+  const digest = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(
+    ['uint256','address','address','address','uint256','string','string','string','string','uint256'],
+    [CHAIN_ID, configuredAddress(), await signer.getAddress(), to, tokenId, studentName, courseName, grade, imageURL, issueDate]));
+  const signature = await signer.signMessage(ethers.getBytes(digest));
+  const tx = await write.safeMint(to, tokenId, {studentName, courseName, grade, imageURL, issueDate, signature});
   await tx.wait();
 };
-
-export const burnCertificate = async (tokenId: number) => {
-  const c = await getContract();
-  const tx = await c._burnCertificate(tokenId);
-  await tx.wait();
+export const burnCertificate = async (tokenId: number, reason: string) => {
+  checkId(tokenId);
+  if (!reason.trim()) throw new Error('Cần nhập lý do thu hồi');
+  const { write } = await issuer();
+  await (await write.revokeCertificate(tokenId, reason.trim())).wait();
 };
-
-export const fetchMyCertificates = async (userAddress: string): Promise<CertificateData[]> => {
-  const c = await getContract();
-  const data = await c.getCertificatesByOwner(userAddress);
-  // The contract returns just the structs. We need to fetch the IDs separately 
-  // OR since the contract modification in the prompt didn't return IDs in the struct, 
-  // we have to be careful. 
-  
-  // NOTE: The Solidity code provided `getCertificatesByOwner` returns `CertificateInfo[]`. 
-  // It does NOT return the Token IDs in that struct. 
-  // However, for this frontend to work perfectly, we assume we need the IDs.
-  // In a real production scenario, the Solidity struct should include `id` or we fetch events.
-  // For this demo, we will map them based on index assuming order preservation or fetch all to match.
-  // To keep it simple given the provided solidity: We will rely on `getAllIssuedCertificates` which behaves similarly.
-  
-  // Let's implement a workaround to get IDs if possible, otherwise we might just display data.
-  // Actually, standard enumeration requires looping.
-  // Given strict constraints, I will wrap the result.
-  
-  // Refined Approach: Fetch the struct data. Since we can't easily get the ID from the helper method 
-  // without modifying the solidity to include ID in the struct, we will just simulate IDs 
-  // or use the `verify` feature by manually inputting ID.
-  
-  // However, for `getAllIssuedCertificates`, the prompt implementation iterates `_allTokens`.
-  // Let's assume for the UI we simply display the data, and for "Burn" operations in Admin, 
-  // we might need to query events or assume linear IDs for this demo.
-  
-  // Correcting logic for "Best Effort":
-  // We will assume the `tokenId` matches the order or the user inputs it.
-  // But wait, the admin dashboard needs to burn by ID. 
-  // To make this fully functional with the PROVIDED Solidity, we would technically need to query events 
-  // "CertificateIssued" to map IDs to data.
-  
-  // For this demo code, I will iterate a reasonable range to find owners (slow but works without graph) 
-  // OR just assume for the "Manage" tab we fetch All Tokens and since `getAllIssuedCertificates` iterates `_allTokens`,
-  // we can potentially modify the return type in logic if we could.
-  
-  // *Workaround for Demo*: I will map the result to include a "virtual" ID based on index if the contract doesn't return it,
-  // BUT the provided solidity has `_allTokens`. The function returns the struct array.
-  // We will assume the frontend displays info. For the "Manage" tab, we will fetch IDs via Events if possible,
-  // or just mock the ID for display if the user didn't provide a getter for IDs.
-  
-  // WAIT: I can use `tokenOfOwnerByIndex` if it existed (Enumerable). The contract has custom enumeration.
-  // `getCertificatesByOwner` returns struct array. 
-  // We will assume for this display we just show content. 
-  // *Crucial*: To Burn, Admin needs ID. 
-  // Let's add a helper here to find ID by iterating events (best pure frontend way).
-  
-  return parseContractData(data);
+const readDetails = async (c: ethers.Contract, id: number): Promise<CertificateData> => {
+  const [d, status] = await Promise.all([c.certificateDetails(id), c.certificateStatus(id)]);
+  return { tokenId:id, studentName:d.studentName, courseName:d.courseName, grade:d.grade, imageURL:d.imageURL, issueDate:d.issueDate, signature:d.signature, status:status===2n?'revoked':'active' };
 };
-
-export const fetchAllCertificates = async (): Promise<CertificateData[]> => {
-    const c = await getContract();
-    // In the provided solidity, `getAllIssuedCertificates` returns structs.
-    // We need the IDs to be able to Burn them.
-    // Since the solidity function iterates `_allTokens`, the order matches `_allTokens`.
-    // We can't access `_allTokens` public array directly easily if it's private.
-    // But `certificateDetails` is public.
-    // Optimization: We will use a mock ID generator or query events for the demo.
-    
-    // STRATEGY: Get `CertificateIssued` events to build the ID -> Data map.
-    const filter = c.filters.CertificateIssued();
-    const events = await c.queryFilter(filter);
-    
-    const certs: CertificateData[] = [];
-    
-    for (const event of events) {
-        if ('args' in event) {
-            const tokenId = Number(event.args[0]);
-            // Check if still exists (not burned)
-            try {
-                const owner = await c.ownerOf(tokenId);
-                if (owner !== ethers.ZeroAddress) {
-                    const details = await c.certificateDetails(tokenId);
-                    certs.push({
-                        tokenId: tokenId,
-                        studentName: details.studentName,
-                        courseName: details.courseName,
-                        grade: details.grade,
-                        imageURL: details.imageURL,
-                        issueDate: details.issueDate,
-                        signature: details.signature
-                    });
-                }
-            } catch (e) {
-                // Token likely burned
-            }
-        }
-    }
-    return certs;
-}
-
-export const verifyCertificateOnChain = async (tokenId: number): Promise<{valid: boolean, data?: CertificateStruct}> => {
+const listCertificates = async (address?: string): Promise<CertificateData[]> => {
   const c = await getContract();
-  try {
-      const isValid = await c.verifyCertificate(tokenId);
-      if (isValid) {
-          const details = await c.certificateDetails(tokenId);
-          return { valid: true, data: details };
-      }
-      return { valid: false };
-  } catch (e) {
-      console.error(e);
-      return { valid: false };
+  const results: CertificateData[] = [];
+  for (let offset=0;;offset+=50) {
+    const ids: bigint[] = address ? await c.getCertificateIdsByOwner(address,offset,50) : await c.getCertificateIds(offset,50);
+    for (let i=0;i<ids.length;i+=5) results.push(...await Promise.all(ids.slice(i,i+5).map(id=>readDetails(c,Number(id)))));
+    if (ids.length < 50) break;
   }
+  return results;
+};
+export const fetchMyCertificates = (address: string) => listCertificates(address);
+export const fetchAllCertificates = () => listCertificates();
+export const verifyCertificateOnChain = async (tokenId: number) => {
+  checkId(tokenId);
+  const c = await getContract();
+  const status = await c.certificateStatus(tokenId);
+  if (status === 0n) return { status: 'missing' as const };
+  const data = await readDetails(c,tokenId);
+  if (status === 2n) return { status: 'revoked' as const, data, reason: await c.revocationReason(tokenId) as string };
+  return { status: await c.verifyCertificate(tokenId) ? 'valid' as const : 'invalid' as const, data };
 };
 
-// Helper to sanitize struct return
-const parseContractData = (data: any[]): CertificateData[] => {
-    // This is a fallback if we can't get IDs. 
-    // For My Portfolio, we might not need the ID strictly for display.
-    return data.map((item, index) => ({
-        tokenId: 0, // Unknown if not fetching events
-        studentName: item.studentName || item[0],
-        courseName: item.courseName || item[1],
-        grade: item.grade || item[2],
-        imageURL: item.imageURL || item[3],
-        issueDate: item.issueDate || item[4],
-        signature: item.signature || item[5]
-    }));
-};
-
-
-// Lấy lịch sử giao dịch từ blockchain events
 export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> => {
   const c = await getContract();
   const history: TransactionHistory[] = [];
@@ -200,7 +91,7 @@ export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> =
   try {
     // Lấy events CertificateIssued (mint) - query từ block 0
     const mintFilter = c.filters.CertificateIssued();
-    const mintEvents = await c.queryFilter(mintFilter, 0, 'latest');
+    const mintEvents = await c.queryFilter(mintFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
     
     for (const event of mintEvents) {
       if ('args' in event) {
@@ -220,7 +111,7 @@ export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> =
     
     // Lấy events CertificateRevoked (burn)
     const revokeFilter = c.filters.CertificateRevoked();
-    const revokeEvents = await c.queryFilter(revokeFilter, 0, 'latest');
+    const revokeEvents = await c.queryFilter(revokeFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
     
     for (const event of revokeEvents) {
       if ('args' in event) {
@@ -238,7 +129,7 @@ export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> =
     
     // Lấy events Transfer (bao gồm cả chuyển nhượng)
     const transferFilter = c.filters.Transfer();
-    const transferEvents = await c.queryFilter(transferFilter, 0, 'latest');
+    const transferEvents = await c.queryFilter(transferFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
     
     for (const event of transferEvents) {
       if ('args' in event) {
@@ -276,7 +167,7 @@ export const fetchUserNotifications = async (userAddress: string): Promise<Notif
   try {
     // Lấy events CertificateIssued cho user này - query từ block 0
     const mintFilter = c.filters.CertificateIssued(null, userAddress);
-    const mintEvents = await c.queryFilter(mintFilter, 0, 'latest');
+    const mintEvents = await c.queryFilter(mintFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
     
     for (const event of mintEvents) {
       if ('args' in event) {
@@ -294,7 +185,7 @@ export const fetchUserNotifications = async (userAddress: string): Promise<Notif
     
     // Lấy Transfer events đến user
     const transferFilter = c.filters.Transfer(null, userAddress);
-    const transferEvents = await c.queryFilter(transferFilter, 0, 'latest');
+    const transferEvents = await c.queryFilter(transferFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
     
     for (const event of transferEvents) {
       if ('args' in event) {
@@ -319,50 +210,20 @@ export const fetchUserNotifications = async (userAddress: string): Promise<Notif
   return notifications.sort((a, b) => b.timestamp - a.timestamp);
 };
 
-// Batch mint nhiều chứng chỉ
+
+// Excel import remains sequential; successful rows are not rolled back.
 export const batchMintCertificates = async (
-  items: Array<{
-    receiver: string;
-    tokenId: number;
-    studentName: string;
-    courseName: string;
-    grade: string;
-    imageURL: string;
-  }>,
-  onProgress: (index: number, status: 'processing' | 'success' | 'error', error?: string) => void
-): Promise<void> => {
-  const s = await getSigner();
-  const c = await getContract();
-  
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    onProgress(i, 'processing');
-    
+ items: Array<{receiver:string;tokenId:number;studentName:string;courseName:string;grade:string;imageURL:string}>,
+ onProgress:(index:number,status:'processing'|'success'|'error',error?:string)=>void
+) => {
+  const ids = new Set<number>();
+  for (let i=0;i<items.length;i++) {
+    const item=items[i]; onProgress(i,'processing');
     try {
-      // Sign data
-      const messageHash = ethers.solidityPackedKeccak256(
-        ["uint256", "string", "string"],
-        [item.tokenId, item.studentName, item.courseName]
-      );
-      const signature = await s.signMessage(ethers.getBytes(messageHash));
-      
-      // Prepare struct
-      const certData: CertificateStruct = {
-        studentName: item.studentName,
-        courseName: item.courseName,
-        grade: item.grade,
-        imageURL: item.imageURL,
-        issueDate: 0n,
-        signature: signature
-      };
-      
-      // Mint
-      const tx = await c.safeMint(item.receiver, item.tokenId, certData);
-      await tx.wait();
-      
-      onProgress(i, 'success');
-    } catch (error: any) {
-      onProgress(i, 'error', error.reason || error.message);
-    }
+      if (ids.has(item.tokenId)) throw new Error('Token ID trùng trong file');
+      ids.add(item.tokenId);
+      await mintSignedCertificate(item.receiver,item.tokenId,item);
+      onProgress(i,'success');
+    } catch (e) { onProgress(i,'error',e instanceof Error?e.message:String(e)); }
   }
 };
