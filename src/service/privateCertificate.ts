@@ -1,11 +1,11 @@
 import { CONTRACT_ADDRESS, CHAIN_ID } from '../constrait';
-import { mintSignedCertificate, verifyCertificateOnChain } from './ethereum';
+import { mintSignedCertificate, verifyCertificateOnChain, validateIssuance } from './ethereum';
 import { PRIVATE_MARKER, isPrivate, sealMetadata, openMetadata, parsePointer } from './privacy.mjs';
 import type { CertificateData } from '../types';
 export {isPrivate};
 export type Metadata = {studentName:string;courseName:string;grade:string};
 export function verificationLink(id:number,key?:string) {
-  const url = new URL(window.location.origin + window.location.pathname);
+  const url = new URL(import.meta.env.VITE_PUBLIC_URL || (window.location.origin + window.location.pathname));
   url.searchParams.set('verify',String(id));
   url.searchParams.set('contract',CONTRACT_ADDRESS.toLowerCase());
   url.searchParams.set('chain',String(CHAIN_ID));
@@ -14,6 +14,7 @@ export function verificationLink(id:number,key?:string) {
 }
 export async function issuePrivate(to:string,id:number,meta:Metadata) {
   if(!Number.isSafeInteger(id)||id<=0) throw Error('Token ID không hợp lệ');
+  await validateIssuance(to,id);
   const sealed = await sealMetadata(meta,CHAIN_ID,CONTRACT_ADDRESS,id);
   const resp = await fetch('/api/ipfs',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:sealed.bytes,signal:AbortSignal.timeout(30000)});
   if(!resp.ok) throw Error('Không thể lưu IPFS. Hãy chạy Kubo và server phát hành cục bộ.');

@@ -1,137 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import { CertificateData } from '../types';
-import { fetchAllCertificates, burnCertificate } from '../service/ethereum';
+import React,{useState,useEffect} from 'react';
+import type {CertificateData} from '../types';
+import {fetchAllCertificates,burnCertificate} from '../service/ethereum';
 import AdminMint from './AdminMint';
 import BatchMint from './BatchMint';
 import TransactionHistory from './TransactionHistory';
-
-interface AdminDashboardProps {
-    activeTab: 'dashboard' | 'mint' | 'manage' | 'batch' | 'history';
-    onChangeTab: (tab: 'dashboard' | 'mint' | 'manage' | 'batch' | 'history') => void;
+type Tab='dashboard'|'mint'|'manage'|'batch'|'history';
+export default function AdminDashboard({activeTab,onChangeTab}:{activeTab:Tab;onChangeTab:(tab:Tab)=>void}){
+ const [rows,setRows]=useState<CertificateData[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[page,setPage]=useState(0),[revoking,setRevoking]=useState<number>(),[reason,setReason]=useState(''),[busy,setBusy]=useState(false);
+ const load=async()=>{setLoading(true);setError('');try{setRows(await fetchAllCertificates());}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setLoading(false)}};
+ useEffect(()=>{if(activeTab==='dashboard'||activeTab==='manage')void load();},[activeTab]);
+ const revoke=async()=>{if(revoking===undefined||!reason.trim())return;setBusy(true);try{await burnCertificate(revoking,reason);setRevoking(undefined);setReason('');await load();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}};
+ if(activeTab==='mint')return <AdminMint/>;
+ if(activeTab==='batch')return <BatchMint/>;
+ if(activeTab==='history')return <TransactionHistory/>;
+ const filtered=rows.filter(c=>(filter==='all'||c.status===filter)&&('#'+c.tokenId+' '+c.studentName+' '+c.courseName).toLowerCase().includes(query.toLowerCase()));
+ const pages=Math.max(1,Math.ceil(filtered.length/20)),current=Math.min(page,pages-1);
+ return <section className="space-y-5"><div className="flex flex-wrap justify-between items-start gap-3"><div><div className="eyebrow">Quản trị nhà trường</div><h2 className="text-3xl font-bold">{activeTab==='dashboard'?'Tổng quan hệ thống':'Quản lý chứng chỉ'}</h2><p className="muted">Dữ liệu được đọc trực tiếp từ Blockchain.</p></div><div className="flex gap-2"><button className="secondary" onClick={load} disabled={loading}>Làm mới</button><button className="primary" onClick={()=>onChangeTab('mint')}>+ Cấp mới</button></div></div>
+ {activeTab==='dashboard'&&<div className="grid gap-4 sm:grid-cols-3">{[['Tổng đã cấp',rows.length],['Đang hiệu lực',rows.filter(c=>c.status==='active').length],['Đã thu hồi',rows.filter(c=>c.status==='revoked').length]].map(([label,count])=><div className="metric" key={label}><span className="muted">{label}</span><b>{loading?'—':count}</b></div>)}</div>}
+ <div className="panel space-y-4"><div className="flex flex-wrap gap-3 items-center"><input className="flex-1" placeholder="Tìm ID, tên hoặc khóa học" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="all">Tất cả trạng thái</option><option value="active">Đang hiệu lực</option><option value="revoked">Đã thu hồi</option></select></div>
+ {error&&<p role="alert" className="notice">{error}</p>}{loading?<p>Đang tải Blockchain…</p>:<><div className="table-wrap"><table><thead><tr>{['Token ID','Sinh viên / hồ sơ','Khóa học','Ngày cấp','Trạng thái','Thao tác'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.slice(current*20,current*20+20).map(c=><tr key={c.tokenId}><td>#{c.tokenId}</td><td>{c.studentName==='PRIVATE_IPFS_V1'?'Hồ sơ mã hóa':c.studentName}</td><td>{c.studentName==='PRIVATE_IPFS_V1'?'Riêng tư':c.courseName}</td><td>{new Date(Number(c.issueDate)*1000).toLocaleDateString('vi-VN')}</td><td>{c.status==='active'?'Hiệu lực':'Đã thu hồi'}</td><td><button className="secondary" disabled={c.status==='revoked'} onClick={()=>{setRevoking(c.tokenId);setReason('');setError('')}}>Thu hồi</button></td></tr>)}</tbody></table>{!filtered.length&&<p className="muted p-4">Không có dữ liệu phù hợp.</p>}</div><div className="flex items-center justify-between gap-2"><span className="muted">{filtered.length} bản ghi • Trang {current+1}/{pages}</span><div className="flex gap-2"><button className="secondary" disabled={current===0} onClick={()=>setPage(current-1)}>Trước</button><button className="secondary" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>Sau</button></div></div></>}</div>
+ {revoking!==undefined&&<div className="modal-backdrop"><section className="panel modal space-y-4" role="dialog" aria-modal="true"><h3 className="text-xl font-bold">Thu hồi #{revoking}</h3><p className="notice">Thao tác không thể đảo ngược. Lý do sẽ công khai trên Blockchain; không nhập dữ liệu cá nhân.</p><label className="field">Lý do<textarea rows={3} maxLength={150} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>{error&&<p className="notice">{error}</p>}<div className="flex gap-2"><button className="primary" disabled={busy||!reason.trim()} onClick={revoke}>{busy?'Đang xử lý…':'Xác nhận thu hồi'}</button><button className="secondary" disabled={busy} onClick={()=>setRevoking(undefined)}>Hủy</button></div></section></div>}</section>;
 }
-
-const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab, onChangeTab }) => {
-    const [certificates, setCertificates] = useState<CertificateData[]>([]);
-    const [loading, setLoading] = useState(false);
-
-    useEffect(() => {
-        if (activeTab === 'manage' || activeTab === 'dashboard') {
-            loadData();
-        }
-    }, [activeTab]);
-
-    const loadData = async () => {
-        setLoading(true);
-        try {
-            const data = await fetchAllCertificates();
-            setCertificates(data);
-        } catch (error) {
-            console.error("Failed to load certificates", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleRevoke = async (id: number) => {
-        if(!confirm(`Bạn có chắc chắn muốn thu hồi Token ID ${id}? Hành động này không thể hoàn tác.`)) return;
-        try {
-            const reason = prompt('Nhập lý do thu hồi chứng chỉ:');
-            if (!reason?.trim()) return;
-            await burnCertificate(id, reason);
-            alert("Thu hồi thành công");
-            loadData();
-        } catch (error) {
-            console.error(error);
-            alert("Thu hồi thất bại");
-        }
-    };
-
-    const renderStats = () => (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div className="bg-white p-6 rounded-lg shadow border-l-4 border-blue-500">
-                <h3 className="text-gray-500 text-sm font-medium">Tổng số đã cấp</h3>
-                <p className="text-3xl font-bold text-gray-800">{certificates.length}</p>
-            </div>
-            <div className="bg-white p-6 rounded-lg shadow border-l-4 border-green-500">
-                <h3 className="text-gray-500 text-sm font-medium">Cấp hôm nay</h3>
-                <p className="text-3xl font-bold text-gray-800">
-                    {certificates.filter(c => {
-                        const date = new Date(Number(c.issueDate) * 1000);
-                        const today = new Date();
-                        return date.toDateString() === today.toDateString();
-                    }).length}
-                </p>
-            </div>
-            <div className="bg-white p-6 rounded-lg shadow border-l-4 border-purple-500 cursor-pointer hover:bg-gray-50 transition" onClick={() => onChangeTab('mint')}>
-                <h3 className="text-gray-500 text-sm font-medium">Thao tác nhanh</h3>
-                <p className="text-xl font-bold text-blue-600 mt-1">+ Cấp mới</p>
-            </div>
-        </div>
-    );
-
-    const renderManageTable = () => (
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-             <div className="p-4 border-b">
-                <h2 className="text-lg font-semibold text-gray-800">Danh sách chứng chỉ đã cấp</h2>
-            </div>
-            <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                        <tr>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sinh viên</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Khóa học</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ngày cấp</th>
-                            <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Thao tác</th>
-                        </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                        {certificates.map((cert) => (
-                            <tr key={cert.tokenId}>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{cert.tokenId}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{cert.studentName}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{cert.courseName}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                    {new Date(Number(cert.issueDate) * 1000).toLocaleDateString('vi-VN')}
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    <button 
-                                        onClick={() => handleRevoke(cert.tokenId)} disabled={cert.status === 'revoked'}
-                                        className="text-red-600 hover:text-red-900 bg-red-100 px-3 py-1 rounded-full"
-                                    >{cert.status === 'revoked' ? 'Đã thu hồi' : 'Thu hồi'}</button>
-                                </td>
-                            </tr>
-                        ))}
-                        {certificates.length === 0 && !loading && (
-                            <tr>
-                                <td colSpan={5} className="px-6 py-4 text-center text-sm text-gray-500">Không tìm thấy chứng chỉ nào.</td>
-                            </tr>
-                        )}
-                        {loading && (
-                            <tr>
-                                <td colSpan={5} className="px-6 py-4 text-center text-sm text-gray-500">Đang tải dữ liệu từ blockchain...</td>
-                            </tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    );
-
-    return (
-        <div className="space-y-6">
-            {activeTab === 'dashboard' && (
-                <>
-                    {renderStats()}
-                    {renderManageTable()}
-                </>
-            )}
-            {activeTab === 'manage' && renderManageTable()}
-            {activeTab === 'mint' && <AdminMint />}
-            {activeTab === 'batch' && <BatchMint />}
-            {activeTab === 'history' && <TransactionHistory />}
-        </div>
-    );
-};
-
-export default AdminDashboard;

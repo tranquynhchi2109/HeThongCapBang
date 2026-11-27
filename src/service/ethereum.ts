@@ -35,6 +35,10 @@ const issuer = async () => {
   if ((await signer.getAddress()).toLowerCase() !== (await c.owner()).toLowerCase()) throw new Error('Chỉ ví cấp phát được phép thao tác');
   return { c, signer, write: c.connect(signer) as ethers.Contract };
 };
+export const validateIssuance = async(to:string,tokenId:number)=>{
+  checkId(tokenId);if(!ethers.isAddress(to)||to.toLowerCase()===ethers.ZeroAddress)throw Error('Địa chỉ ví không hợp lệ');
+  const {c}=await issuer();if(await c.certificateStatus(tokenId)!==0n)throw Error('Token ID đã từng được cấp');
+};
 export const mintSignedCertificate = async (to: string, tokenId: number, metadata: Omit<CertificateStruct, 'signature' | 'issueDate'>) => {
   checkId(tokenId);
   if (!ethers.isAddress(to) || to === ethers.ZeroAddress) throw new Error('Địa chỉ ví không hợp lệ');
@@ -82,103 +86,36 @@ export const verifyCertificateOnChain = async (tokenId: number) => {
   return { status: await c.verifyCertificate(tokenId) ? 'valid' as const : 'invalid' as const, data };
 };
 
-export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> => {
-  const c = await getContract();
-  const history: TransactionHistory[] = [];
-  
-  try {
-    // Lấy events CertificateIssued (mint) - query từ block 0
-    const mintFilter = c.filters.CertificateIssued();
-    const mintEvents = await c.queryFilter(mintFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
-    
-    for (const event of mintEvents) {
-      if ('args' in event) {
-        const block = await event.getBlock();
-        history.push({
-          type: 'mint',
-          tokenId: Number(event.args[0]),
-          from: ethers.ZeroAddress,
-          to: event.args[1],
-          timestamp: block?.timestamp || Math.floor(Date.now() / 1000),
-          txHash: event.transactionHash,
-          studentName: '',
-          courseName: event.args[2]
-        });
-      }
-    }
-    
-    // Lấy events CertificateRevoked (burn)
-    const revokeFilter = c.filters.CertificateRevoked();
-    const revokeEvents = await c.queryFilter(revokeFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
-    
-    for (const event of revokeEvents) {
-      if ('args' in event) {
-        const block = await event.getBlock();
-        history.push({
-          type: 'burn',
-          tokenId: Number(event.args[0]),
-          from: event.args[1],
-          to: ethers.ZeroAddress,
-          timestamp: block?.timestamp || Math.floor(Date.now() / 1000),
-          txHash: event.transactionHash
-        });
-      }
-    }
-    
-    // Lấy events Transfer (bao gồm cả chuyển nhượng)
-    const transferFilter = c.filters.Transfer();
-    const transferEvents = await c.queryFilter(transferFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
-    
-    for (const event of transferEvents) {
-      if ('args' in event) {
-        const from = event.args[0];
-        const to = event.args[1];
-        const tokenId = Number(event.args[2]);
-        
-        // Bỏ qua mint (from = 0x0) và burn (to = 0x0) vì đã xử lý ở trên
-        if (from === ethers.ZeroAddress || to === ethers.ZeroAddress) continue;
-        
-        const block = await event.getBlock();
-        history.push({
-          type: 'transfer',
-          tokenId,
-          from,
-          to,
-          timestamp: block?.timestamp || Math.floor(Date.now() / 1000),
-          txHash: event.transactionHash
-        });
-      }
-    }
-  } catch (error) {
-    console.error('Error fetching transaction history:', error);
-  }
-  
-  // Sắp xếp theo thời gian mới nhất
-  return history.sort((a, b) => b.timestamp - a.timestamp);
+// Chunk event queries to avoid public RPC block-range limits.
+async function scan(c:ethers.Contract,filter:any){
+ const first=Number(import.meta.env.VITE_DEPLOYMENT_BLOCK);
+ if(!Number.isSafeInteger(first)||first<0)throw Error('Cần cấu hình VITE_DEPLOYMENT_BLOCK để truy vấn lịch sử');
+ const last=await readProvider.getBlockNumber();
+ if(first>last)throw Error('Block triển khai lớn hơn block hiện tại');
+ const result:any[]=[];
+ for(let from=first;from<=last;from+=2000){result.push(...await c.queryFilter(filter,from,Math.min(last,from+1999)));}
+ return result;
+}
+const readKey=(account:string)=>'qnu:read:'+CHAIN_ID+':'+CONTRACT_ADDRESS.toLowerCase()+':'+account.toLowerCase();
+function readIds(account:string):Set<string>{try{return new Set(JSON.parse(localStorage.getItem(readKey(account))||'[]'))}catch{return new Set()}}
+export function markNotificationsRead(account:string,ids:string[]){try{const all=readIds(account);ids.forEach(id=>all.add(id));localStorage.setItem(readKey(account),JSON.stringify([...all].slice(-2000)))}catch{/* browser storage unavailable */}}
+export const fetchTransactionHistory = async ():Promise<TransactionHistory[]>=>{
+ const c=await getContract();const [issued,revoked]=await Promise.all([scan(c,c.filters.CertificateIssued()),scan(c,c.filters.CertificateRevoked())]);
+ const records:TransactionHistory[]=[];const blocks=new Map<number,number>();
+ for(const [events,type] of [[issued,'mint'],[revoked,'burn']] as const){
+  for(const e of events){if(!e.args)continue;let timestamp=blocks.get(e.blockNumber);if(timestamp===undefined){timestamp=(await e.getBlock()).timestamp;blocks.set(e.blockNumber,timestamp);}
+  records.push({type,tokenId:Number(e.args[0]),from:type==='mint'?ethers.ZeroAddress:e.args[1],to:type==='mint'?e.args[1]:ethers.ZeroAddress,timestamp:timestamp!,txHash:e.transactionHash,courseName:type==='mint'?e.args[2]:undefined});}
+ }
+ return records.sort((a,b)=>b.timestamp-a.timestamp);
 };
-
-// Lấy thông báo cho user dựa trên events
-export const fetchUserNotifications = async (userAddress: string): Promise<Notification[]> => {
-  const c = await getContract();
-  const block = Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0);
-  const [issued, revoked] = await Promise.all([
-    c.queryFilter(c.filters.CertificateIssued(null,userAddress),block,'latest'),
-    c.queryFilter(c.filters.CertificateRevoked(null,userAddress),block,'latest')
-  ]);
-  const notifications: Notification[] = [];
-  for (const [events,type] of [[issued,'new_certificate'],[revoked,'revoked']] as const) {
-    for (const event of events) {
-      if (!('args' in event)) continue;
-      const tokenId=Number(event.args[0]);
-      const b=await event.getBlock();
-      notifications.push({id:event.transactionHash+':'+event.index,type,tokenId,
-        message:type==='revoked' ? 'Chứng chỉ #'+tokenId+' đã bị thu hồi: '+event.args[2] : 'Bạn nhận chứng chỉ #'+tokenId+': '+event.args[2],
-        timestamp:b.timestamp,read:false});
-    }
-  }
-  return notifications.sort((a,b)=>b.timestamp-a.timestamp);
+export const fetchUserNotifications = async (account:string):Promise<Notification[]>=>{
+ const c=await getContract();const [issued,revoked]=await Promise.all([scan(c,c.filters.CertificateIssued(null,account)),scan(c,c.filters.CertificateRevoked(null,account))]);
+ const read=readIds(account),records:Notification[]=[];
+ for(const [events,type] of [[issued,'new_certificate'],[revoked,'revoked']] as const){
+  for(const e of events){if(!e.args)continue;const tokenId=Number(e.args[0]),id=e.transactionHash+':'+e.index;records.push({id,type,tokenId,message:type==='revoked'?'Chứng chỉ #'+tokenId+' đã thu hồi: '+e.args[2]:'Đã nhận chứng chỉ #'+tokenId,timestamp:(await e.getBlock()).timestamp,read:read.has(id)});}
+ }
+ return records.sort((a,b)=>b.timestamp-a.timestamp);
 };
-
 // Excel import remains sequential; successful rows are not rolled back.
 export const batchMintCertificates = async (
  items: Array<{receiver:string;tokenId:number;studentName:string;courseName:string;grade:string;imageURL:string}>,

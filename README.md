@@ -1,25 +1,36 @@
-# HeThongCapBang — QNU Blockchain Certificate
+# QNU Certificate — HeThongCapBang
 
-Bản nâng cấp độc lập từ [blockchain-certificat](https://github.com/NguyenNgocHai2811/blockchain-certificat), commit gốc `fe45f50a78114c60046ca36041388907233dfbdf`. Nhánh `original-backup` giữ nguyên nội dung gốc.
+Hệ thống cấp phát, quản lý và xác thực chứng chỉ Blockchain dành cho đồ án học phần. Bản nâng cấp độc lập từ [blockchain-certificat](https://github.com/NguyenNgocHai2811/blockchain-certificat); bản gốc tại nhánh `original-backup`.
 
-## Phiên bản hiện tại
-React/Vite, Ethers v6, Solidity 0.8.20+, Sepolia. Smart Contract V2 là registry chứng chỉ không chuyển nhượng, không tuyên bố tuân thủ đầy đủ ERC-721. Chữ ký bao phủ metadata, người nhận, issuer, chain ID và địa chỉ contract. Thu hồi giữ nguyên metadata và ID, không được cấp lại ID cũ. Tra cứu công khai bằng RPC chỉ đọc.
+## Chạy ứng dụng
+Yêu cầu Node 22.12+, npm, MetaMask cho admin/sinh viên, ETH thử nghiệm Sepolia. Không dùng khóa hoặc tiền Mainnet.
+```sh
+npm ci
+npm run dev
+```
+1. Compile và deploy **code.sol (V2)** bằng Remix, Solidity 0.8.20, optimizer 200, mạng Sepolia.
+2. Sao chép `.env.example` thành `.env.local`. Điền địa chỉ contract, block triển khai thực tế và RPC phù hợp. Khởi động lại Vite.
+3. Kết nối ví đã deploy để cấp phát, ví sinh viên để xem, hoặc mở trang xác thực không cần ví.
 
-## Chạy thử
-1. Dùng Node.js phù hợp với Vite 7 (Node 20.19+ hoặc 22.12+).
-2. `npm ci`
-3. Deploy **code.sol V2** bằng Remix trên Ethereum Sepolia, bằng ví quản trị. Không sử dụng địa chỉ contract cũ.
-4. Sao chép `.env.example` thành `.env.local`, điền `VITE_CONTRACT_ADDRESS`, RPC Sepolia (tùy chọn) và `VITE_DEPLOYMENT_BLOCK` (block triển khai, để tối ưu lịch sử).
-5. `npm run dev`; `npm run build` tạo thư mục dist.
+## Hồ sơ riêng tư trên IPFS
+Mặc định form cấp phát chọn hồ sơ riêng tư. Chạy IPFS Kubo cục bộ: cài Kubo, chạy `ipfs init` (lần đầu), `ipfs daemon`. Kubo API mặc định ở 127.0.0.1:5001, gateway 127.0.0.1:8080. Không mở RPC ra internet. Vite dev/preview có middleware local-only POST /api/ipfs; không cần đưa API key lên frontend. Thiết lập `VITE_IPFS_GATEWAY=http://127.0.0.1:8080/ipfs/` khi demo offline. Nếu cần chia sẻ bên ngoài, duy trì node pin, cấu hình gateway truy cập được và `VITE_PUBLIC_URL` là địa chỉ verifier đã triển khai. Có thể host dist dưới HTTPS để xác thực đọc; upload private chỉ hoạt động qua bridge local được cung cấp, chưa có dịch vụ phát hành công khai.
 
-## Giới hạn và việc cần tiếp tục
-- Chưa biên dịch/kiểm thử V2 và chưa deploy; cần kiểm tra bằng Remix trước khi dùng.
-- Vite build transpile TypeScript, chưa có bước kiểm tra kiểu riêng.
-- Chỉ dùng dữ liệu giả: tên, khóa học và xếp loại đang lưu công khai trên Sepolia. Chưa hoàn thành thiết kế off-chain bảo vệ dữ liệu cá nhân.
-- IPFS, PDF/QR, mở rộng bộ test tự động, indexer sự kiện và giao diện mới chưa hoàn thành.
-- Các tài liệu smart-contract-explanation.md và usecare.md thuộc bản cũ, xem nhánh original-backup để đối chiếu.
-- Cấp từ Excel vẫn gửi từng giao dịch, không phải atomic batch. Không lưu private key trong frontend.
-- Cần xác minh thực tế các luồng mint, revoke, verify, lỗi RPC và đổi ví.
+AES-256-GCM mã hóa họ tên, khóa học, xếp loại trong trình duyệt. Blob mã hóa pin trên IPFS, CID và SHA-256 được đưa vào dữ liệu đã ký trên chain; khóa 256 bit chỉ có ở trình duyệt và file recovery. AAD ràng buộc chain, contract, Token ID. Không lưu dữ liệu rõ trên chain trong chế độ private. Ví nhận, timestamp, ID và CID vẫn công khai. Khóa truy cập là bearer secret: chỉ gửi riêng, lưu file recovery an toàn; mất khóa không thể phục hồi, đã chia sẻ không thể thu lại nội dung đã đọc. Không có cơ chế key escrow hoặc phân phối tự động. Bản ghi công khai cũ vẫn công khai. Việc thu hồi ngăn xác thực hợp lệ nhưng không xóa lịch sử hay ciphertext đã phát tán.
 
-## Kiểm thử contract
-Đã thêm bộ test Foundry không phụ thuộc forge-std trong `test/Certificate.t.sol`. Cài Foundry rồi chạy `forge test -vv`. Các test chưa được thực thi trong môi trường hiện tại. Trước khi deploy cần kiểm tra cả compile và test; dùng dữ liệu mẫu, không dùng dữ liệu sinh viên thật.
+Chế độ công khai chỉ dùng dữ liệu giả để chạy demo không cần Kubo. Cấp hàng loạt Excel là tuần tự từng giao dịch, có kiểm tra ID và retry dòng lỗi; cần giữ các file khóa và đối chiếu giao dịch trước khi retry nếu mất RPC.
+
+## Chức năng
+- Admin: thống kê, tìm kiếm, lọc, cấp đơn / Excel, thu hồi có lý do, lịch sử.
+- Sinh viên: tra cứu, mở hồ sơ bằng khóa, tải PDF/PNG có QR, chia sẻ link công khai hoặc chủ động chia sẻ khóa, thông báo đã đọc lưu trên thiết bị.
+- Verifier: link/QR ràng buộc chain + contract + ID, phân biệt thiếu bản ghi, thu hồi, lỗi RPC, xác thực chữ ký; nếu có khóa thì kiểm tra hash và giải mã nội dung. QR chỉ xác thực bản ghi, không xác minh byte của tài liệu PDF/PNG đã chỉnh sửa; cần đối chiếu nội dung.
+- Smart Contract V2 không chuyển nhượng, chống tái sử dụng ID, giữ trạng thái thu hồi. Không tuyên bố tuân thủ ERC-721.
+
+## Kiểm thử
+```sh
+forge test -vv
+npm ci
+npm run build
+node --test test/privacy.test.mjs test/documents.test.mjs
+```
+CI chạy compile, unit test, build và tích hợp service với Anvil. Xem tab Actions để biết kết quả từng commit. Chưa xác nhận triển khai Sepolia, kiểm thử UI thật, pin/gateway thực tế hoặc kiểm toán bảo mật chuyên sâu.
+Tài liệu cũ trong original-backup chỉ mô tả phiên bản ban đầu; xem docs/ARCHITECTURE.md cho thiết kế hiện tại.
