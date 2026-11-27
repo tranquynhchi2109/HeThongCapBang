@@ -34,3 +34,6 @@ node --test test/privacy.test.mjs test/documents.test.mjs
 ```
 CI chạy compile, unit test, build và tích hợp service với Anvil. Xem tab Actions để biết kết quả từng commit. Chưa xác nhận triển khai Sepolia hoặc kiểm toán bảo mật chuyên sâu. Job browser-ipfs chạy trình duyệt Chromium và Kubo cục bộ; xem log của commit hiện tại để biết kết quả.
 Tài liệu cũ trong original-backup chỉ mô tả phiên bản ban đầu; xem docs/ARCHITECTURE.md cho thiết kế hiện tại.
+
+## Dependency security
+SheetJS uses the official pinned 0.20.3 tarball (https://docs.sheetjs.com/docs/getting-started/installation/frameworks/) instead of the outdated npm xlsx 0.18.5. Review npm audit findings independently; upgrading one library is not a complete security audit. Only import trusted spreadsheets in this demo.

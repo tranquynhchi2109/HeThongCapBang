@@ -44,7 +44,7 @@ jobs:
           done
           node test/integration.mjs
   browser-ipfs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -54,8 +54,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm install --no-save --package-lock=false playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --prefix /tmp/qnu-playwright --no-save playwright@1.56.1
+      - run: /tmp/qnu-playwright/node_modules/.bin/playwright install --with-deps chromium
       - run: forge build
       - name: Run browser end-to-end test against Anvil and Kubo
         run: |
@@ -66,4 +66,4 @@ jobs:
             if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && curl -fsS -X POST http://127.0.0.1:5001/api/v0/version >/dev/null; then break; fi
             sleep 1
           done
-          node test/browser.mjs
+          PLAYWRIGHT_MODULE=/tmp/qnu-playwright/node_modules/playwright/index.mjs node test/browser.mjs

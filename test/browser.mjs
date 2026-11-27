@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ethers } from 'ethers';
-import { chromium } from 'playwright';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 import { createServer } from 'vite';
 
 const rpcUrl='http://127.0.0.1:8545',rpc=new ethers.JsonRpcProvider(rpcUrl,11155111);
