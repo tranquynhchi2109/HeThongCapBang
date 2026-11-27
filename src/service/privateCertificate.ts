@@ -24,7 +24,7 @@ export async function issuePrivate(to:string,id:number,meta:Metadata) {
   // Retain the key before submitting a transaction. If the transaction is ambiguous,
   // the issuer still has a copy and can inspect the chain before retrying.
   const link = verificationLink(id,sealed.key);
-  const recovery = new Blob([JSON.stringify({tokenId:id,contract:CONTRACT_ADDRESS,link},null,2)],{type:'application/json'});
+  const recovery = new Blob([JSON.stringify({tokenId:id,chainId:String(CHAIN_ID),contract:CONTRACT_ADDRESS,recipient:to,cid,sha256:sealed.hash,link},null,2)],{type:'application/json'});
   const href = URL.createObjectURL(recovery);
   const a=document.createElement('a');a.href=href;a.download='private-access-'+id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),3000);
   await mintSignedCertificate(to,id,{studentName:PRIVATE_MARKER,courseName:'Encrypted credential',grade:'Private',imageURL:pointer});
@@ -37,7 +37,12 @@ export async function revealCertificate(cert:CertificateData,key:string):Promise
   if(result.status!=='valid'||!result.data||result.data.imageURL!==cert.imageURL) throw Error('Chứng chỉ không còn hợp lệ');
   const {cid,hash}=parsePointer(cert.imageURL);
   const gateway=(import.meta.env.VITE_IPFS_GATEWAY || 'https://ipfs.io/ipfs/').replace(/\/?$/,'/');
-  const response=await fetch(gateway+cid,{referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});
+  let response;
+  try {
+    response=await fetch(gateway+cid,{referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});
+  } catch {
+    throw Error('Không kết nối được IPFS. Vui lòng thử lại.');
+  }
   if(!response.ok) throw Error('Không tải được hồ sơ IPFS');
   const reader=response.body?.getReader();if(!reader) throw Error('Phản hồi IPFS rỗng');
   const chunks:Uint8Array[]=[];let length=0;

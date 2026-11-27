@@ -5,6 +5,7 @@ import { fetchTransactionHistory } from '../service/ethereum';
 const TransactionHistory: React.FC = () => {
     const [history, setHistory] = useState<TxHistory[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [filter, setFilter] = useState<'all' | 'mint' | 'burn' | 'transfer'>('all');
 
     useEffect(() => {
@@ -13,11 +14,12 @@ const TransactionHistory: React.FC = () => {
 
     const loadHistory = async () => {
         setLoading(true);
+        setError('');
         try {
             const data = await fetchTransactionHistory();
             setHistory(data);
-        } catch (error) {
-            console.error('Lỗi tải lịch sử:', error);
+        } catch {
+            setError('Không tải được lịch sử từ Blockchain.');
         } finally {
             setLoading(false);
         }
@@ -47,9 +49,9 @@ const TransactionHistory: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
                 <h2 className="text-2xl font-bold text-gray-800">Lịch sử giao dịch</h2>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     {(['all', 'mint', 'burn', 'transfer'] as const).map((f) => (
                         <button
                             key={f}
@@ -71,6 +73,8 @@ const TransactionHistory: React.FC = () => {
                     <div className="p-8 text-center text-gray-500">
                         Đang tải lịch sử từ blockchain...
                     </div>
+                ) : error ? (
+                    <div className="p-4 space-y-3"><p className="notice" role="alert">{error}</p><button className="secondary" onClick={loadHistory}>Thử lại</button></div>
                 ) : filteredHistory.length === 0 ? (
                     <div className="p-8 text-center text-gray-500">
                         Không có giao dịch nào.

@@ -21,7 +21,7 @@ export function ipfsMiddleware(req,res,next) {
     try{
       const form=new FormData();form.append('file',new Blob(parts),'credential.enc');
       const rpc=process.env.IPFS_RPC_URL||'http://127.0.0.1:5001';
-      const r=await fetch(rpc+'/api/v0/add?pin=true&cid-version=1',{method:'POST',body:form,signal:AbortSignal.timeout(20000)});
+      const r=await fetch(rpc+'/api/v0/add?pin=true&cid-version=1',{method:'POST',body:form,signal:AbortSignal.timeout(20000),redirect:'error'});
       if(!r.ok)throw Error('Kubo error');
       const data=JSON.parse((await r.text()).trim().split('\n').at(-1));
       if(!/^b[a-z2-7]{20,100}$/.test(data.Hash))throw Error('Invalid CID');

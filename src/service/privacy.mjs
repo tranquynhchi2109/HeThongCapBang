@@ -28,7 +28,13 @@ export async function openMetadata(bytes, key, expectedHash, chain, contract, id
   if (bytes.length<29 || bytes.length>8192 || !/^[0-9a-f]{64}$/i.test(key)) throw Error('Hồ sơ hoặc khóa không hợp lệ');
   if (await sha(bytes)!==expectedHash) throw Error('Mã băm IPFS không khớp Blockchain');
   const aes = await crypto.subtle.importKey('raw',unhex(key),'AES-GCM',false,['decrypt']);
-  const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:context(chain,contract,id)},aes,bytes.slice(12));
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:context(chain,contract,id)},aes,bytes.slice(12));
+  } catch (error) {
+    if (error.name !== 'OperationError') throw error;
+    throw Error('Khóa không khớp hoặc hồ sơ mã hóa không hợp lệ');
+  }
   return check(JSON.parse(dec.decode(plain)));
 }
 export const parsePointer = value => {

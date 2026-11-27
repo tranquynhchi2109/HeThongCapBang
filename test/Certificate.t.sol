@@ -7,6 +7,7 @@ interface Vm {
     function sign(uint256 key, bytes32 digest) external returns (uint8,bytes32,bytes32);
     function prank(address who) external;
     function expectRevert() external;
+    function expectRevert(bytes calldata data) external;
     function warp(uint256 t) external;
 }
 contract CertificateTest {
@@ -69,5 +70,111 @@ contract CertificateTest {
         vm.prank(issuer);
         vm.expectRevert();
         cert.safeMint(student,1,data);
+    }
+    function testRegistryConstantsAndMissingState() public view {
+        require(keccak256(bytes(cert.name())) == keccak256("QNU Certificate"));
+        require(keccak256(bytes(cert.symbol())) == keccak256("QNUC"));
+        require(cert.VERSION() == 2 && cert.owner() == issuer);
+        require(cert.ownerOf(1) == address(0) && !cert.verifyCertificate(1));
+        require(cert.certificateStatus(1) == Certificate.Status.Missing);
+        require(cert.totalSupply() == 0 && cert.totalIssued() == 0);
+    }
+
+    function testRejectedInputAndDuplicateId() public {
+        Certificate.CertificateInfo memory data = signedData(1);
+        vm.expectRevert(bytes("Invalid recipient or ID"));
+        vm.prank(issuer);
+        cert.safeMint(address(0), 1, data);
+        vm.expectRevert(bytes("Invalid recipient or ID"));
+        vm.prank(issuer);
+        cert.safeMint(student, 0, data);
+        vm.expectRevert(bytes("Invalid recipient or ID"));
+        vm.prank(issuer);
+        cert.safeMint(student, 9007199254740992, data);
+        issue(1);
+        vm.expectRevert(bytes("ID already issued"));
+        vm.prank(issuer);
+        cert.safeMint(student, 1, data);
+    }
+
+    function testRevocationValidationAndAuditFields() public {
+        issue(2);
+        vm.expectRevert(bytes("Only issuer"));
+        vm.prank(student);
+        cert.revokeCertificate(2, "Review");
+        vm.expectRevert(bytes("Invalid reason"));
+        vm.prank(issuer);
+        cert.revokeCertificate(2, "");
+        vm.warp(1001);
+        vm.prank(issuer);
+        cert.revokeCertificate(2, "Review");
+        require(cert.revokedAt(2) == 1001);
+        require(keccak256(bytes(cert.revocationReason(2))) == keccak256("Review"));
+        (string memory name,,,, uint256 issuedAt, bytes memory signature) = cert.certificateDetails(2);
+        require(keccak256(bytes(name)) == keccak256("Demo Student"));
+        require(issuedAt == 1000 && signature.length == 65);
+        vm.expectRevert(bytes("Not active"));
+        vm.prank(issuer);
+        cert.revokeCertificate(2, "Review");
+    }
+
+    function testApprovalOperationsAreDisabled() public {
+        issue(1);
+        vm.expectRevert(bytes("Non-transferable"));
+        vm.prank(student);
+        cert.approve(issuer, 1);
+        vm.expectRevert(bytes("Non-transferable"));
+        vm.prank(student);
+        cert.setApprovalForAll(issuer, true);
+    }
+
+    function testSignatureValidationRejectsMalformedInput() public {
+        Certificate.CertificateInfo memory data = signedData(1);
+        data.signature = hex"01";
+        vm.expectRevert(bytes("Invalid issuer signature"));
+        vm.prank(issuer);
+        cert.safeMint(student, 1, data);
+        require(cert.totalIssued() == 0);
+    }
+
+    function testSignatureBindsCredentialContext() public {
+        Certificate.CertificateInfo memory data = signedData(1);
+        bytes32 digest = cert.certificateHash(student, 1, data);
+        require(digest != cert.certificateHash(student, 2, data));
+        require(digest != cert.certificateHash(address(1), 1, data));
+        vm.prank(issuer);
+        Certificate other = new Certificate();
+        require(digest != other.certificateHash(student, 1, data));
+    }
+
+    function testPaginationLimits() public {
+        issue(5);
+        issue(8);
+        uint256[] memory ids = cert.getCertificateIds(1, 100);
+        require(ids.length == 1 && ids[0] == 8);
+        require(cert.getCertificateIds(type(uint256).max, 1).length == 0);
+        require(cert.getCertificateIdsByOwner(address(0), 0, 1).length == 0);
+        vm.expectRevert(bytes("Invalid page size"));
+        cert.getCertificateIds(0, 0);
+        vm.expectRevert(bytes("Invalid page size"));
+        cert.getCertificateIdsByOwner(student, 0, 101);
+    }
+
+    function testFuzzSupplyMatchesActiveBalances(uint8 revocations) public {
+        issue(1);
+        issue(2);
+        issue(3);
+        uint256 count;
+        for (uint256 id = 1; id <= 3; id++) {
+            if ((revocations & (1 << (id - 1))) != 0) {
+                vm.prank(issuer);
+                cert.revokeCertificate(id, "Review");
+                count++;
+            }
+        }
+        require(cert.totalIssued() == 3);
+        require(cert.totalSupply() == 3 - count);
+        require(cert.activeSupply() == cert.balanceOf(student));
+        require(cert.getCertificateIdsByOwner(student, 0, 100).length == 3);
     }
 }

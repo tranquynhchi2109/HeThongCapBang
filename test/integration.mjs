@@ -31,6 +31,18 @@ globalThis.window = { ethereum: {
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
 try {
   const api = await server.ssrLoadModule('/src/service/ethereum.ts');
+  const {CONTRACT_ABI} = await server.ssrLoadModule('/src/constrait.ts');
+  for (const fragment of new ethers.Interface(CONTRACT_ABI).fragments) {
+    const matches = contract.interface.fragments.filter(candidate => candidate.type === fragment.type && candidate.format('sighash') === fragment.format('sighash'));
+    assert.equal(matches.length, 1, fragment.format('sighash'));
+    if (fragment.type === 'function') {
+      assert.equal(fragment.stateMutability, matches[0].stateMutability);
+      assert.deepEqual(fragment.outputs.map(output=>output.format('sighash')), matches[0].outputs.map(output=>output.format('sighash')));
+    } else {
+      assert.deepEqual(fragment.inputs.map(input=>Boolean(input.indexed)), matches[0].inputs.map(input=>Boolean(input.indexed)));
+    }
+  }
+  console.log('PASS: frontend ABI selectors, outputs, mutability and event indexing match solc');
   assert.equal((await api.connectWallet()).toLowerCase(), accounts[0].toLowerCase());
   assert.equal((await api.getContractOwner()).toLowerCase(), accounts[0].toLowerCase());
   const metadata = {studentName:'Demo Student',courseName:'Blockchain',grade:'Good',imageURL:''};

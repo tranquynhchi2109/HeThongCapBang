@@ -66,4 +66,13 @@ jobs:
             if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && curl -fsS -X POST http://127.0.0.1:5001/api/v0/version >/dev/null; then break; fi
             sleep 1
           done
-          PLAYWRIGHT_MODULE=/tmp/qnu-playwright/node_modules/playwright/index.mjs node test/browser.mjs
+          cast chain-id --rpc-url http://127.0.0.1:8545
+          curl -fsS -X POST http://127.0.0.1:5001/api/v0/version
+          PLAYWRIGHT_MODULE=/tmp/qnu-playwright/node_modules/playwright/index.mjs \
+            BROWSER_EVIDENCE_DIR=/tmp/qnu-browser-evidence node test/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-ipfs-evidence
+          path: /tmp/qnu-browser-evidence/
+          if-no-files-found: ignore
