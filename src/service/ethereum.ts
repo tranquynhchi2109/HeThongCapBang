@@ -45,9 +45,7 @@ export const mintSignedCertificate = async (to: string, tokenId: number, metadat
   const latest = await readProvider.getBlock('latest');
   if (!latest) throw new Error('Không đọc được block mới nhất');
   const issueDate = BigInt(latest.timestamp);
-  const digest = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(
-    ['uint256','address','address','address','uint256','string','string','string','string','uint256'],
-    [CHAIN_ID, configuredAddress(), await signer.getAddress(), to, tokenId, studentName, courseName, grade, imageURL, issueDate]));
+  const digest: string = await c.certificateHash(to, tokenId, {studentName,courseName,grade,imageURL,issueDate,signature:'0x'});
   const signature = await signer.signMessage(ethers.getBytes(digest));
   const tx = await write.safeMint(to, tokenId, {studentName, courseName, grade, imageURL, issueDate, signature});
   await tx.wait();
@@ -119,7 +117,7 @@ export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> =
         history.push({
           type: 'burn',
           tokenId: Number(event.args[0]),
-          from: '',
+          from: event.args[1],
           to: ethers.ZeroAddress,
           timestamp: block?.timestamp || Math.floor(Date.now() / 1000),
           txHash: event.transactionHash
@@ -162,54 +160,24 @@ export const fetchTransactionHistory = async (): Promise<TransactionHistory[]> =
 // Lấy thông báo cho user dựa trên events
 export const fetchUserNotifications = async (userAddress: string): Promise<Notification[]> => {
   const c = await getContract();
+  const block = Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0);
+  const [issued, revoked] = await Promise.all([
+    c.queryFilter(c.filters.CertificateIssued(null,userAddress),block,'latest'),
+    c.queryFilter(c.filters.CertificateRevoked(null,userAddress),block,'latest')
+  ]);
   const notifications: Notification[] = [];
-  
-  try {
-    // Lấy events CertificateIssued cho user này - query từ block 0
-    const mintFilter = c.filters.CertificateIssued(null, userAddress);
-    const mintEvents = await c.queryFilter(mintFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
-    
-    for (const event of mintEvents) {
-      if ('args' in event) {
-        const block = await event.getBlock();
-        notifications.push({
-          id: event.transactionHash,
-          type: 'new_certificate',
-          message: `Bạn đã nhận được chứng chỉ mới: ${event.args[2]} (ID: #${event.args[0]})`,
-          tokenId: Number(event.args[0]),
-          timestamp: block?.timestamp || Math.floor(Date.now() / 1000),
-          read: false
-        });
-      }
+  for (const [events,type] of [[issued,'new_certificate'],[revoked,'revoked']] as const) {
+    for (const event of events) {
+      if (!('args' in event)) continue;
+      const tokenId=Number(event.args[0]);
+      const b=await event.getBlock();
+      notifications.push({id:event.transactionHash+':'+event.index,type,tokenId,
+        message:type==='revoked' ? 'Chứng chỉ #'+tokenId+' đã bị thu hồi: '+event.args[2] : 'Bạn nhận chứng chỉ #'+tokenId+': '+event.args[2],
+        timestamp:b.timestamp,read:false});
     }
-    
-    // Lấy Transfer events đến user
-    const transferFilter = c.filters.Transfer(null, userAddress);
-    const transferEvents = await c.queryFilter(transferFilter, Number(import.meta.env.VITE_DEPLOYMENT_BLOCK || 0), 'latest');
-    
-    for (const event of transferEvents) {
-      if ('args' in event) {
-        const from = event.args[0];
-        if (from === ethers.ZeroAddress) continue; // Bỏ qua mint
-        
-        const block = await event.getBlock();
-        notifications.push({
-          id: event.transactionHash,
-          type: 'transfer',
-          message: `Bạn đã nhận chuyển nhượng chứng chỉ #${event.args[2]}`,
-          tokenId: Number(event.args[2]),
-          timestamp: block?.timestamp || Math.floor(Date.now() / 1000),
-          read: false
-        });
-      }
-    }
-  } catch (error) {
-    console.error('Error fetching notifications:', error);
   }
-  
-  return notifications.sort((a, b) => b.timestamp - a.timestamp);
+  return notifications.sort((a,b)=>b.timestamp-a.timestamp);
 };
-
 
 // Excel import remains sequential; successful rows are not rolled back.
 export const batchMintCertificates = async (

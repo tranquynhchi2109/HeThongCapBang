@@ -12,6 +12,7 @@ const BatchMint: React.FC = () => {
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        if (file.size > 5 * 1024 * 1024) { alert('File Excel vượt quá 5 MB'); return; }
 
         const reader = new FileReader();
         reader.onload = (event) => {
@@ -21,6 +22,7 @@ const BatchMint: React.FC = () => {
                 const sheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[sheetName];
                 const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                if (jsonData.length > 500) { alert('Tối đa 500 dòng mỗi lần nhập'); return; }
 
                 const parsedItems: BatchMintItem[] = jsonData.map((row: any, index: number) => ({
                     receiver: row['Địa chỉ ví'] || row['receiver'] || row['wallet'] || '',

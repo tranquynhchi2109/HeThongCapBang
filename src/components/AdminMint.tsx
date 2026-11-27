@@ -47,7 +47,7 @@ const AdminMint: React.FC = () => {
     ctx.fillStyle = '#1e40af';
     ctx.font = 'bold 42px Arial';
     ctx.textAlign = 'center';
-    ctx.fillText('CHỨNG CHỈ', width / 2, 100);
+    ctx.fillText('CHỨNG CHỈ — BẢN NHÁP', width / 2, 100);
 
     // Sub header
     ctx.font = 'bold 18px Arial';
@@ -102,7 +102,7 @@ const AdminMint: React.FC = () => {
     if (!canvas) return;
     
     const link = document.createElement('a');
-    link.download = `certificate-${formData.tokenId}-${formData.studentName || 'preview'}.png`;
+    link.download = `draft-${formData.tokenId}-${formData.studentName || 'preview'}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
   };

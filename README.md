@@ -16,7 +16,10 @@ React/Vite, Ethers v6, Solidity 0.8.20+, Sepolia. Smart Contract V2 là registry
 - Chưa biên dịch/kiểm thử V2 và chưa deploy; cần kiểm tra bằng Remix trước khi dùng.
 - Vite build transpile TypeScript, chưa có bước kiểm tra kiểu riêng.
 - Chỉ dùng dữ liệu giả: tên, khóa học và xếp loại đang lưu công khai trên Sepolia. Chưa hoàn thành thiết kế off-chain bảo vệ dữ liệu cá nhân.
-- IPFS, PDF/QR, bộ test tự động, indexer sự kiện và giao diện mới chưa hoàn thành.
+- IPFS, PDF/QR, mở rộng bộ test tự động, indexer sự kiện và giao diện mới chưa hoàn thành.
 - Các tài liệu smart-contract-explanation.md và usecare.md thuộc bản cũ, xem nhánh original-backup để đối chiếu.
 - Cấp từ Excel vẫn gửi từng giao dịch, không phải atomic batch. Không lưu private key trong frontend.
 - Cần xác minh thực tế các luồng mint, revoke, verify, lỗi RPC và đổi ví.
+
+## Kiểm thử contract
+Đã thêm bộ test Foundry không phụ thuộc forge-std trong `test/Certificate.t.sol`. Cài Foundry rồi chạy `forge test -vv`. Các test chưa được thực thi trong môi trường hiện tại. Trước khi deploy cần kiểm tra cả compile và test; dùng dữ liệu mẫu, không dùng dữ liệu sinh viên thật.

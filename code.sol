@@ -28,12 +28,12 @@ contract Certificate {
     uint256 public activeSupply;
     event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
     event CertificateIssued(uint256 indexed tokenId, address indexed student, string course);
-    event CertificateRevoked(uint256 indexed tokenId, string reason);
+    event CertificateRevoked(uint256 indexed tokenId, address indexed student, string reason);
     modifier onlyOwner() { require(msg.sender == owner, "Only issuer"); _; }
     constructor() { owner = msg.sender; }
     function certificateHash(address to, uint256 tokenId, CertificateInfo memory data) public view returns (bytes32) {
-        return keccak256(abi.encode(block.chainid, address(this), owner, to, tokenId,
-            data.studentName, data.courseName, data.grade, data.imageURL, data.issueDate));
+        bytes32 metadataHash = keccak256(abi.encode(data.studentName, data.courseName, data.grade, data.imageURL, data.issueDate));
+        return keccak256(abi.encode(block.chainid, address(this), owner, to, tokenId, metadataHash));
     }
     function signedByIssuer(bytes32 digest, bytes memory sig) private view returns (bool) {
         if (sig.length != 65) return false;
@@ -67,7 +67,7 @@ contract Certificate {
         revocationReason[tokenId] = reason;
         revokedAt[tokenId] = block.timestamp;
         balances[holders[tokenId]]--; activeSupply--;
-        emit CertificateRevoked(tokenId, reason);
+        emit CertificateRevoked(tokenId, holders[tokenId], reason);
     }
     function verifyCertificate(uint256 tokenId) external view returns (bool) {
         if (certificateStatus[tokenId] != Status.Active) return false;
