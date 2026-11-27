@@ -90,7 +90,7 @@ export const verifyCertificateOnChain = async (tokenId: number) => {
 async function scan(c:ethers.Contract,filter:any){
  const first=Number(import.meta.env.VITE_DEPLOYMENT_BLOCK);
  if(!Number.isSafeInteger(first)||first<0)throw Error('Cần cấu hình VITE_DEPLOYMENT_BLOCK để truy vấn lịch sử');
- const last=await readProvider.getBlockNumber();
+ const last=Number(BigInt(await readProvider.send('eth_blockNumber',[])));
  if(first>last)throw Error('Block triển khai lớn hơn block hiện tại');
  const result:any[]=[];
  for(let from=first;from<=last;from+=2000){result.push(...await c.queryFilter(filter,from,Math.min(last,from+1999)));}

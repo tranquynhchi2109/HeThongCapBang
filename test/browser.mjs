@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ethers } from 'ethers';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+const rpcUrl='http://127.0.0.1:8545',rpc=new ethers.JsonRpcProvider(rpcUrl,11155111);
+const accounts=await rpc.send('eth_accounts',[]),issuer=await rpc.getSigner(accounts[0]),student=accounts[1];
+const artifact=JSON.parse(await readFile('out/code.sol/Certificate.json','utf8'));
+const contract=await new ethers.ContractFactory(artifact.abi,artifact.bytecode.object,issuer).deploy();
+await contract.waitForDeployment();
+const receipt=await contract.deploymentTransaction().wait();
+process.env.VITE_CONTRACT_ADDRESS=await contract.getAddress();
+process.env.VITE_SEPOLIA_RPC_URL=rpcUrl;
+process.env.VITE_DEPLOYMENT_BLOCK=String(receipt.blockNumber);
+process.env.VITE_IPFS_GATEWAY='/api/ipfs/';
+const server=await createServer({server:{host:'127.0.0.1',port:5173,strictPort:true}});
+await server.listen();
+const browser=await chromium.launch({headless:true});
+const base='http://127.0.0.1:5173';
+const makePage=async account=>{
+ const context=await browser.newContext({acceptDownloads:true});
+ if(account)await context.addInitScript(({account,rpcUrl})=>{
+  let counter=0;window.ethereum={on(){},removeListener(){},request:async({method,params=[]})=>{
+   if(method==='eth_requestAccounts'||method==='eth_accounts')return [account];
+   if(method==='eth_chainId')return '0xaa36a7';
+   const response=await fetch(rpcUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++counter,method,params})});
+   const result=await response.json();if(result.error)throw Object.assign(new Error(result.error.message),result.error);return result.result;
+  }};
+ },{account,rpcUrl});
+ return context.newPage();
+};
+try{
+ const admin=await makePage(accounts[0]);await admin.goto(base);
+ await admin.getByRole('button',{name:'Kết nối ví'}).first().click();
+ await admin.getByRole('button',{name:'Cấp chứng chỉ',exact:true}).click();
+ await admin.getByLabel('Địa chỉ ví sinh viên').fill(student);
+ await admin.getByLabel('Token ID',{exact:true}).fill('21');
+ await admin.getByLabel('Họ tên sinh viên').fill('Demo Student');
+ await admin.getByLabel('Khóa học',{exact:true}).fill('Blockchain');
+ await admin.getByLabel('Xếp loại',{exact:true}).selectOption('Giỏi');
+ await admin.getByRole('button',{name:'Ký và cấp chứng chỉ'}).click();
+ await admin.getByText('Đã cấp chứng chỉ #21',{exact:true}).waitFor({timeout:90000});
+ const share=await admin.locator('textarea[readonly]').inputValue();
+ const secret=new URLSearchParams(new URL(share).hash.slice(1)).get('key');
+ assert.match(secret,/^[a-f0-9]{64}$/);
+ const stored=await contract.certificateDetails(21);
+ assert.equal(stored.studentName,'PRIVATE_IPFS_V1');
+ assert.ok(!stored.imageURL.includes('Demo Student'));
+ const verifier=await makePage();await verifier.goto(share);
+ await verifier.getByText('Bản ghi chứng chỉ hợp lệ',{exact:true}).waitFor({timeout:30000});
+ await verifier.getByRole('button',{name:'Giải mã và đối chiếu'}).click();
+ await verifier.getByText('Demo Student',{exact:true}).waitFor({timeout:30000});
+ await verifier.getByText('Đã kiểm tra mã băm và giải mã hồ sơ gốc.',{exact:true}).waitFor();
+ assert.ok(!verifier.url().includes('#key='));
+ const holder=await makePage(student);await holder.goto(base);
+ await holder.getByRole('button',{name:'Kết nối ví'}).first().click();
+ await holder.getByRole('button').filter({hasText:'Hồ sơ riêng tư'}).click();
+ await holder.getByLabel('Khóa truy cập').fill(secret);
+ await holder.getByRole('button',{name:'Mở hồ sơ'}).click();
+ await holder.getByText('Demo Student',{exact:true}).waitFor({timeout:30000});
+ const [pdf]=await Promise.all([holder.waitForEvent('download'),holder.getByRole('button',{name:'Tải PDF'}).click()]);
+ const pdfBytes=await readFile(await pdf.path());assert.equal(pdfBytes.subarray(0,8).toString(),'%PDF-1.4');
+ const [png]=await Promise.all([holder.waitForEvent('download'),holder.getByRole('button',{name:'Tải PNG'}).click()]);
+ const pngBytes=await readFile(await png.path());assert.equal(pngBytes.subarray(1,4).toString(),'PNG');
+ await holder.getByAltText('QR xác thực công khai').waitFor();
+ await admin.getByRole('button',{name:'Quản lý',exact:true}).click();
+ await admin.getByRole('button',{name:'Thu hồi',exact:true}).click();
+ await admin.getByLabel('Lý do').fill('Browser test');
+ await admin.getByRole('button',{name:'Xác nhận thu hồi'}).click();
+ await admin.getByRole('cell',{name:'Đã thu hồi',exact:true}).waitFor({timeout:30000});
+ await verifier.goto(share);
+ await verifier.getByText('Chứng chỉ đã thu hồi',{exact:true}).waitFor({timeout:30000});
+ console.log('PASS: Chromium + Anvil + real Kubo private issue, decrypt, QR, PDF, PNG, revoke');
+}finally{await browser.close();await server.close();await rpc.destroy();}

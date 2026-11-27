@@ -43,3 +43,27 @@ jobs:
             sleep 1
           done
           node test/integration.mjs
+  browser-ipfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: forge build
+      - name: Run browser end-to-end test against Anvil and Kubo
+        run: |
+          anvil --chain-id 11155111 > /tmp/anvil.log 2>&1 &
+          docker run -d --rm --name qnu-ipfs -p 127.0.0.1:5001:5001 -p 127.0.0.1:8080:8080 ipfs/kubo:v0.32.1
+          trap 'docker stop qnu-ipfs || true' EXIT
+          for i in {1..60}; do
+            if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && curl -fsS -X POST http://127.0.0.1:5001/api/v0/version >/dev/null; then break; fi
+            sleep 1
+          done
+          node test/browser.mjs

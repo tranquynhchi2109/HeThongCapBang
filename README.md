@@ -13,7 +13,7 @@ npm run dev
 3. Kết nối ví đã deploy để cấp phát, ví sinh viên để xem, hoặc mở trang xác thực không cần ví.
 
 ## Hồ sơ riêng tư trên IPFS
-Mặc định form cấp phát chọn hồ sơ riêng tư. Chạy IPFS Kubo cục bộ: cài Kubo, chạy `ipfs init` (lần đầu), `ipfs daemon`. Kubo API mặc định ở 127.0.0.1:5001, gateway 127.0.0.1:8080. Không mở RPC ra internet. Vite dev/preview có middleware local-only POST /api/ipfs; không cần đưa API key lên frontend. Thiết lập `VITE_IPFS_GATEWAY=http://127.0.0.1:8080/ipfs/` khi demo offline. Nếu cần chia sẻ bên ngoài, duy trì node pin, cấu hình gateway truy cập được và `VITE_PUBLIC_URL` là địa chỉ verifier đã triển khai. Có thể host dist dưới HTTPS để xác thực đọc; upload private chỉ hoạt động qua bridge local được cung cấp, chưa có dịch vụ phát hành công khai.
+Mặc định form cấp phát chọn hồ sơ riêng tư. Chạy IPFS Kubo cục bộ: cài Kubo, chạy `ipfs init` (lần đầu), `ipfs daemon`. Kubo API mặc định ở 127.0.0.1:5001, gateway 127.0.0.1:8080. Không mở RPC ra internet. Vite dev/preview có middleware local-only POST /api/ipfs; không cần đưa API key lên frontend. Thiết lập `VITE_IPFS_GATEWAY=/api/ipfs/` khi demo offline. Nếu cần chia sẻ bên ngoài, duy trì node pin, cấu hình gateway truy cập được và `VITE_PUBLIC_URL` là địa chỉ verifier đã triển khai. Có thể host dist dưới HTTPS để xác thực đọc; upload private chỉ hoạt động qua bridge local được cung cấp, chưa có dịch vụ phát hành công khai.
 
 AES-256-GCM mã hóa họ tên, khóa học, xếp loại trong trình duyệt. Blob mã hóa pin trên IPFS, CID và SHA-256 được đưa vào dữ liệu đã ký trên chain; khóa 256 bit chỉ có ở trình duyệt và file recovery. AAD ràng buộc chain, contract, Token ID. Không lưu dữ liệu rõ trên chain trong chế độ private. Ví nhận, timestamp, ID và CID vẫn công khai. Khóa truy cập là bearer secret: chỉ gửi riêng, lưu file recovery an toàn; mất khóa không thể phục hồi, đã chia sẻ không thể thu lại nội dung đã đọc. Không có cơ chế key escrow hoặc phân phối tự động. Bản ghi công khai cũ vẫn công khai. Việc thu hồi ngăn xác thực hợp lệ nhưng không xóa lịch sử hay ciphertext đã phát tán.
 
@@ -32,5 +32,5 @@ npm ci
 npm run build
 node --test test/privacy.test.mjs test/documents.test.mjs
 ```
-CI chạy compile, unit test, build và tích hợp service với Anvil. Xem tab Actions để biết kết quả từng commit. Chưa xác nhận triển khai Sepolia, kiểm thử UI thật, pin/gateway thực tế hoặc kiểm toán bảo mật chuyên sâu.
+CI chạy compile, unit test, build và tích hợp service với Anvil. Xem tab Actions để biết kết quả từng commit. Chưa xác nhận triển khai Sepolia hoặc kiểm toán bảo mật chuyên sâu. Job browser-ipfs chạy trình duyệt Chromium và Kubo cục bộ; xem log của commit hiện tại để biết kết quả.
 Tài liệu cũ trong original-backup chỉ mô tả phiên bản ban đầu; xem docs/ARCHITECTURE.md cho thiết kế hiện tại.
