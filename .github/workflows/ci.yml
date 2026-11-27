@@ -23,3 +23,22 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: forge build
+      - name: Start local blockchain and test frontend service
+        run: |
+          anvil --chain-id 11155111 > /tmp/anvil.log 2>&1 &
+          for i in {1..30}; do
+            if cast chain-id --rpc-url http://127.0.0.1:8545; then break; fi
+            sleep 1
+          done
+          node test/integration.mjs
