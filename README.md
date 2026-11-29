@@ -22,9 +22,9 @@
 | Nhà trường | Sinh viên | Nhà tuyển dụng |
 | --- | --- | --- |
 | Kết nối ví quản trị | Kết nối ví nhận | Tra cứu không cần ví |
-| Cấp đơn lẻ hoặc Excel | Xem chứng chỉ của mình | Xác thực Token ID/QR |
+| Cấp đơn lẻ hoặc Excel | Xem chứng chỉ đang hiệu lực của mình | Xác thực Token ID/QR |
 | Thống kê, tìm kiếm, lọc | Tải PDF/PNG | Kiểm tra chữ ký và trạng thái |
-| Thu hồi và lịch sử | Thông báo, chia sẻ link | Phân biệt không tồn tại, thu hồi, lỗi RPC |
+| Thu hồi và lịch sử | Thông báo, chia sẻ link | Chỉ hiển thị chứng chỉ hợp lệ; phân biệt lỗi RPC |
 
 ## Kiến trúc
 
@@ -136,3 +136,6 @@ Trang chủ public được thiết kế riêng theo phong cách cổng dịch v
 
 ## Giao diện thống nhất
 Toàn bộ portal, workspace quản trị, hồ sơ sinh viên, xác thực, lịch sử và thông báo sử dụng hệ màu xanh rêu và font Noto Sans Variable tự lưu trữ (OFL-1.1, hỗ trợ tiếng Việt). Font tải qua Vite, không phụ thuộc CDN. Xuất PDF/PNG chờ font và chuẩn hóa Unicode NFC. Kiểm tra font và responsive bằng CI; không bảo đảm mọi thiết bị hiển thị giống nhau.
+
+## Chính sách hiển thị chứng chỉ đã thu hồi
+Chỉ khu vực quản trị hiển thị bản ghi đã thu hồi, lý do và lịch sử. Tra cứu công khai (kể cả khi đã kết nối ví) trả cùng kết quả `Không tìm thấy chứng chỉ` cho ID chưa cấp và ID đã thu hồi. Hồ sơ người học, số liệu và thông báo không hiển thị các chứng chỉ đó; kiểm tra lại trạng thái trước khi mở, tải hoặc chia sẻ, cập nhật khi focus và định kỳ. Đây là chính sách hiển thị, không phải bảo mật dữ liệu trên chain: bất kỳ ai vẫn có thể truy vấn dữ liệu và event công khai bằng RPC/explorer. Không dùng thông tin cá nhân thật; không thể xóa bản ghi hoặc các bản PDF đã tải.

@@ -301,7 +301,12 @@ try {
   await button(revoke, 'Xác nhận thu hồi').click();
   await visible(admin.getByRole('cell', { name: 'Đã thu hồi', exact: true }));
   await verifier.goto(share);
-  await visible(text(verifier, 'Chứng chỉ đã thu hồi'));
+  await visible(text(verifier, 'Không tìm thấy chứng chỉ'));
+  assert.equal(await text(verifier,'Demo Student').count(),0);
+  assert.equal(await text(verifier,'Browser test').count(),0);
+  assert.equal(await verifier.getByAltText('Mã QR xác thực').count(),0);
+  assert.equal(await verifier.locator('.certificate-preview').count(),0);
+  assert.equal(await text(verifier,'Chứng chỉ đã thu hồi').count(),0);
   const reason = await contract.revocationReason(21);
   assert.equal(reason, 'Browser test');
   await button(admin, 'Tổng quan').click();
@@ -309,19 +314,31 @@ try {
   assert.equal(await contract.activeSupply(), 4n);
   pass();
 
-  begin('Admin history and student sees revocation');
+  begin('Admin history retained; revoked certificate absent from learner and notifications');
   await button(admin, 'Lịch sử').click();
   await visible(text(admin, 'Lịch sử giao dịch'));
   await button(admin, 'Thu hồi').click();
   await visible(text(admin, 'Token #21').first());
   await screenshot(admin, 'desktop-history');
   await button(holder, 'Làm mới').click();
-  await holder.getByLabel('Trạng thái chứng chỉ').selectOption('revoked');
-  await visible(holder.getByRole('button').filter({ hasText: '#21' }).getByText('Đã thu hồi', { exact: true }));
+  await visible(text(holder,'Demo Recovery'));
+  assert.equal(await holder.getByRole('button').filter({hasText:'Demo Student'}).count(),0);
+  assert.equal(await holder.getByText('Đã thu hồi',{exact:true}).count(),0);
+  assert.equal(await holder.getByLabel('Trạng thái chứng chỉ').count(),0);
   await holder.getByRole('button', { name: /^Thông báo/ }).click();
-  await visible(text(holder, 'Chứng chỉ #21 đã thu hồi: Browser test'));
+  await visible(text(holder,'Đã nhận chứng chỉ #22'));
+  assert.equal(await holder.getByText(/chứng chỉ #21/i).count(),0);
+  assert.equal(await text(holder,'Browser test').count(),0);
   await screenshot(holder, 'desktop-notifications');
   await button(holder, 'Đóng').click();
+  await button(holder,'Xác thực').click();
+  await holder.getByLabel('Token ID').fill('21');
+  await button(holder.locator('form'),'Xác thực').click();
+  await visible(text(holder,'Không tìm thấy chứng chỉ'));
+  assert.equal(await text(holder,'Demo Student').count(),0);
+  assert.equal(await text(holder,'Browser test').count(),0);
+  await button(holder,'Hồ sơ của tôi').click();
+  await visible(text(holder,'Demo Recovery'));
   pass();
 
   begin('History outage');
@@ -370,7 +387,6 @@ try {
   await button(admin, 'Trước').click();
   await visible(text(admin, '52 bản ghi • Trang 2/3'));
   await button(holder, 'Làm mới').click();
-  await holder.getByLabel('Trạng thái chứng chỉ').selectOption('all');
   await visible(text(holder, 'Demo Recovery'));
   assert.equal(await text(holder, 'Demo Pagination').count(), 0);
   pass();
