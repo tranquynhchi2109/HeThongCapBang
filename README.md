@@ -133,3 +133,6 @@ vercel.json                    Build frontend
 
 ## Trang chủ và SEO
 Trang chủ public được thiết kế riêng theo phong cách cổng dịch vụ học thuật, có tra cứu nhanh, quy trình, FAQ và responsive. Build tạo HTML prerender để crawler đọc được nội dung trước JavaScript; hydration chỉ áp dụng trang chủ, các route xác thực dùng render client. Metadata, canonical, Open Graph, WebSite JSON-LD, robots.txt và sitemap.xml được cấu hình theo https://hethongcapbang.vercel.app/. Nếu đổi domain, cập nhật index.html và hai crawler files. Chạy `npm run build && npm run test:seo` để kiểm tra. Không bảo đảm thứ hạng tìm kiếm hoặc điểm Lighthouse khi chưa đo thực tế.
+
+## Giao diện thống nhất
+Toàn bộ portal, workspace quản trị, hồ sơ sinh viên, xác thực, lịch sử và thông báo sử dụng hệ màu xanh rêu và font Noto Sans Variable tự lưu trữ (OFL-1.1, hỗ trợ tiếng Việt). Font tải qua Vite, không phụ thuộc CDN. Xuất PDF/PNG chờ font và chuẩn hóa Unicode NFC. Kiểm tra font và responsive bằng CI; không bảo đảm mọi thiết bị hiển thị giống nhau.
