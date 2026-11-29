@@ -29,7 +29,7 @@ const steps=[
 const faqs=[
  ['Có cần MetaMask để tra cứu không?','Không. Trang xác thực đọc dữ liệu công khai trên Ethereum Sepolia. Ví MetaMask chỉ cần khi đơn vị cấp phát ký giao dịch hoặc người học mở hồ sơ của mình.'],
  ['Tìm Token ID ở đâu?','Token ID là số định danh ghi trên chứng chỉ và trong hồ sơ của người học. Mã QR trên bản tải về cũng dẫn tới bản ghi tương ứng.'],
- ['Chứng chỉ đã thu hồi có còn tra cứu được không?','Có. Bản ghi và lịch sử vẫn được giữ lại, nhưng trạng thái thu hồi khiến chứng chỉ không còn hợp lệ.'],
+ ['Chứng chỉ đã thu hồi có còn tra cứu được không?','Trang tra cứu chỉ hiển thị chứng chỉ hợp lệ. Hồ sơ đã thu hồi không xuất hiện trong cổng công khai hoặc hồ sơ người học; quản trị vẫn theo dõi lịch sử. Dữ liệu đã ghi trên Blockchain vẫn công khai.'],
  ['Đây có phải cổng cấp văn bằng chính thức không?','Không. QNU Certificate là đồ án học phần Blockchain và Ứng dụng, chạy trên mạng thử nghiệm Sepolia. Chỉ nhập dữ liệu giả lập; không dùng để thay thế văn bằng pháp lý.']
 ];
 export default function Landing({onConnect,busy=false,error}:Props){

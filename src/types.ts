@@ -10,6 +10,7 @@ export interface CertificateStruct {
 export interface CertificateData extends CertificateStruct {
   tokenId: number;
   status: 'active' | 'revoked';
+  revocationReason?: string;
 }
 
 // Lịch sử giao dịch

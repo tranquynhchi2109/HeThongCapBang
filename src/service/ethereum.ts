@@ -60,30 +60,46 @@ export const burnCertificate = async (tokenId: number, reason: string) => {
   const { write } = await issuer();
   await (await write.revokeCertificate(tokenId, reason.trim())).wait();
 };
-const readDetails = async (c: ethers.Contract, id: number): Promise<CertificateData> => {
-  const [d, status] = await Promise.all([c.certificateDetails(id), c.certificateStatus(id)]);
-  return { tokenId:id, studentName:d.studentName, courseName:d.courseName, grade:d.grade, imageURL:d.imageURL, issueDate:d.issueDate, signature:d.signature, status:status===2n?'revoked':'active' };
+// UI visibility policy: public/learner reads return only active, valid credentials.
+const readDetails = async (c: ethers.Contract, id: number, includeRevoked=false): Promise<CertificateData | undefined> => {
+  const status = await c.certificateStatus(id);
+  if (status!==1n && !(includeRevoked && status===2n)) return undefined;
+  const d = await c.certificateDetails(id);
+  const current=await c.certificateStatus(id);
+  if(current!==1n && !(includeRevoked && current===2n))return undefined;
+  return { tokenId:id, studentName:d.studentName, courseName:d.courseName, grade:d.grade, imageURL:d.imageURL, issueDate:d.issueDate, signature:d.signature, status:current===2n?'revoked':'active', ...(includeRevoked&&current===2n?{revocationReason:await c.revocationReason(id) as string}:{}) };
 };
-const listCertificates = async (address?: string): Promise<CertificateData[]> => {
-  const c = await getContract();
+const listCertificates = async (c:ethers.Contract,address?:string,includeRevoked=false): Promise<CertificateData[]> => {
   const results: CertificateData[] = [];
   for (let offset=0;;offset+=50) {
     const ids: bigint[] = address ? await c.getCertificateIdsByOwner(address,offset,50) : await c.getCertificateIds(offset,50);
-    for (let i=0;i<ids.length;i+=5) results.push(...await Promise.all(ids.slice(i,i+5).map(id=>readDetails(c,Number(id)))));
+    for(let i=0;i<ids.length;i+=5){
+      const batch=await Promise.all(ids.slice(i,i+5).map(async id=>{
+        const record=await readDetails(c,Number(id),includeRevoked);
+        if(!record)return undefined;
+        if(!includeRevoked && !(await c.verifyCertificate(id)))return undefined;
+        return record;
+      }));
+      results.push(...batch.filter((x):x is CertificateData=>x!==undefined));
+    }
     if (ids.length < 50) break;
   }
   return results;
 };
-export const fetchMyCertificates = (address: string) => listCertificates(address);
-export const fetchAllCertificates = () => listCertificates();
+export const fetchMyCertificates = async (address: string) => listCertificates(await getContract(),address);
+export const fetchAllCertificates = async () => listCertificates((await issuer()).c,undefined,true);
 export const verifyCertificateOnChain = async (tokenId: number) => {
   checkId(tokenId);
   const c = await getContract();
-  const status = await c.certificateStatus(tokenId);
-  if (status === 0n) return { status: 'missing' as const };
-  const data = await readDetails(c,tokenId);
-  if (status === 2n) return { status: 'revoked' as const, data, reason: await c.revocationReason(tokenId) as string };
-  return { status: await c.verifyCertificate(tokenId) ? 'valid' as const : 'invalid' as const, data };
+  // Never fetch revoked metadata or reason through public verification.
+  if(await c.certificateStatus(tokenId)!==1n)return {status:'missing' as const};
+  if(!(await c.verifyCertificate(tokenId))){
+    if(await c.certificateStatus(tokenId)!==1n)return {status:'missing' as const};
+    return {status:'invalid' as const};
+  }
+  const data=await readDetails(c,tokenId);
+  if(!data)return {status:'missing' as const};
+  return {status:'valid' as const,data};
 };
 
 // Chunk event queries to avoid public RPC block-range limits.
@@ -100,7 +116,7 @@ const readKey=(account:string)=>'qnu:read:'+CHAIN_ID+':'+CONTRACT_ADDRESS.toLowe
 function readIds(account:string):Set<string>{try{return new Set(JSON.parse(localStorage.getItem(readKey(account))||'[]'))}catch{return new Set()}}
 export function markNotificationsRead(account:string,ids:string[]){try{const all=readIds(account);ids.forEach(id=>all.add(id));localStorage.setItem(readKey(account),JSON.stringify([...all].slice(-2000)))}catch{/* browser storage unavailable */}}
 export const fetchTransactionHistory = async ():Promise<TransactionHistory[]>=>{
- const c=await getContract();const [issued,revoked]=await Promise.all([scan(c,c.filters.CertificateIssued()),scan(c,c.filters.CertificateRevoked())]);
+ const {c}=await issuer();const [issued,revoked]=await Promise.all([scan(c,c.filters.CertificateIssued()),scan(c,c.filters.CertificateRevoked())]);
  const records:TransactionHistory[]=[];const blocks=new Map<number,number>();
  for(const [events,type] of [[issued,'mint'],[revoked,'burn']] as const){
   for(const e of events){if(!e.args)continue;let timestamp=blocks.get(e.blockNumber);if(timestamp===undefined){timestamp=(await e.getBlock()).timestamp;blocks.set(e.blockNumber,timestamp);}
@@ -109,10 +125,14 @@ export const fetchTransactionHistory = async ():Promise<TransactionHistory[]>=>{
  return records.sort((a,b)=>b.timestamp-a.timestamp);
 };
 export const fetchUserNotifications = async (account:string):Promise<Notification[]>=>{
- const c=await getContract();const [issued,revoked]=await Promise.all([scan(c,c.filters.CertificateIssued(null,account)),scan(c,c.filters.CertificateRevoked(null,account))]);
+ const c=await getContract();const issued=await scan(c,c.filters.CertificateIssued(null,account));
  const read=readIds(account),records:Notification[]=[];
- for(const [events,type] of [[issued,'new_certificate'],[revoked,'revoked']] as const){
-  for(const e of events){if(!e.args)continue;const tokenId=Number(e.args[0]),id=e.transactionHash+':'+e.index;records.push({id,type,tokenId,message:type==='revoked'?'Chứng chỉ #'+tokenId+' đã thu hồi: '+e.args[2]:'Đã nhận chứng chỉ #'+tokenId,timestamp:(await e.getBlock()).timestamp,read:read.has(id)});}
+ for(const e of issued){
+  if(!e.args)continue;
+  const tokenId=Number(e.args[0]);
+  if(await c.certificateStatus(tokenId)!==1n||!(await c.verifyCertificate(tokenId)))continue;
+  const id=e.transactionHash+':'+e.index;
+  records.push({id,type:'new_certificate',tokenId,message:'Đã nhận chứng chỉ #'+tokenId,timestamp:(await e.getBlock()).timestamp,read:read.has(id)});
  }
  return records.sort((a,b)=>b.timestamp-a.timestamp);
 };
