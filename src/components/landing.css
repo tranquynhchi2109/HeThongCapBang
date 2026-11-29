@@ -14,3 +14,6 @@
 @media(prefers-reduced-motion:reduce){.landing *{scroll-behavior:auto!important;transition:none!important}}
 
 .landing .ld-intro h1{font-size:clamp(36px,4vw,60px);font-weight:650;line-height:1.3;letter-spacing:normal}.landing .ld-section h2{font-weight:650;line-height:1.35}.landing .ld-intro h1 em{display:block;font-style:normal}.landing .ld-intro h1 br{display:none}.landing .ld-kicker,.landing .ld-paper-top,.landing .ld-visual-top,.landing .ld-visual-bottom{letter-spacing:.04em}.landing .ld-paper{transform:rotate(-3deg)}.landing .ld-paper p{line-height:1.5}.landing .ld-brand b{letter-spacing:normal}
+
+/* Keep the opening viewport compact and avoid isolated headline words. */
+.landing .ld-intro h1{font-size:clamp(34px,3.5vw,55px);line-height:1.25;text-wrap:balance}.landing .ld-intro h1 em{display:block}.landing .ld-intro{padding-top:54px;padding-bottom:66px}.landing .ld-paper p{font-size:clamp(19px,2vw,27px);line-height:1.4}.landing .ld-visual{min-height:390px}.landing .ld-paper{width:65%;max-width:305px}@media(max-width:760px){.landing .ld-intro{padding-top:36px;padding-bottom:65px}.landing .ld-intro h1{font-size:clamp(32px,7vw,48px)}.landing .ld-visual{min-height:330px}}

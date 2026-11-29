@@ -41,5 +41,5 @@ export default function PublicVerify(){
  {labels[status]&&<div className="panel space-y-4" role="status"><h2 className={status==='valid'?'positive':'notice'}>{labels[status]}</h2>{message&&<p className="notice break-words">{message}</p>}{status==='valid'&&data&&<CertificateCard cert={data} size="large"/>}
  {status==='valid'&&data&&isLegacyRecord(data)&&<p className="notice">Chỉ xác thực được trạng thái và chữ ký của bản ghi cũ; nội dung gốc không được truy xuất trong phiên bản này.</p>}
  {status==='valid'&&data&&<div className="flex items-center gap-3"><img src={qrDataUrl(verificationLink(data.tokenId))} alt="Mã QR xác thực" className="w-28 h-28"/><p className="muted">Đối chiếu tên, khóa học và xếp loại với bản ghi. Token ID không tự xác thực nội dung một file PDF/PNG.</p></div>}</div>}
- <aside className="verify-help"><b>Hướng dẫn tra cứu</b><p>Token ID được ghi trên chứng chỉ. Mã QR cũng dẫn tới bản ghi tương ứng. Không cần kết nối ví; chỉ dùng dữ liệu giả lập trên Sepolia.</p></aside></section>;
+ <aside className="verify-help"><b>Hướng dẫn tra cứu</b><p>Token ID được ghi trên chứng chỉ. Mã QR cũng dẫn tới bản ghi tương ứng. Không cần kết nối ví để tra cứu.</p></aside></section>;
 }

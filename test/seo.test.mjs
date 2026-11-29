@@ -11,6 +11,8 @@ test('Static homepage contains meaningful SEO metadata and content without JS',a
  assert.match(html,/data-prerendered="true"/);
  assert.equal((html.match(/<h1[ >]/g)||[]).length,1);
  assert.match(html,/Xác thực nhanh/);
+ assert.doesNotMatch(html,/đồ án|học phần|dự án học tập/iu);
+ assert.match(html,/Không thay thế văn bằng pháp lý/);
  assert.match(html,/Câu hỏi thường gặp/);
  assert.match(html,/name="verify"/);
  const data=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
