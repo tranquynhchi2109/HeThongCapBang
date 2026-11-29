@@ -67,15 +67,9 @@ try {
   const notifications = await api.fetchUserNotifications(student);
   assert.ok(notifications.some(n=>n.type==='new_certificate'));
   assert.ok(notifications.some(n=>n.type==='revoked'));
-  const {sealMetadata,openMetadata}=await import('../src/service/privacy.mjs');
-  const address=await contract.getAddress();
-  const sealed=await sealMetadata(metadata,11155111n,address,8);
-  const pointer='ipfs://b'+'a'.repeat(30)+'#sha256='+sealed.hash;
-  await api.mintSignedCertificate(student,8,{studentName:'PRIVATE_IPFS_V1',courseName:'Encrypted credential',grade:'Private',imageURL:pointer});
-  const privateRecord=await api.verifyCertificateOnChain(8);
-  assert.equal(privateRecord.status,'valid');assert.equal(privateRecord.data.studentName,'PRIVATE_IPFS_V1');assert.equal(privateRecord.data.imageURL,pointer);
-  assert.deepEqual(await openMetadata(sealed.bytes,sealed.key,sealed.hash,11155111n,address,8),{studentName:'Demo Student',courseName:'Blockchain',grade:'Good'});
-  await assert.rejects(openMetadata(sealed.bytes,sealed.key,sealed.hash,11155111n,address,9));
+  await api.mintSignedCertificate(student,8,{...metadata,studentName:'Second Demo Student'});
+  assert.equal((await api.verifyCertificateOnChain(8)).status,'valid');
+  assert.equal((await api.fetchMyCertificates(student)).length,2);
   delete globalThis.window.ethereum;
   assert.equal((await api.verifyCertificateOnChain(7)).status,'revoked');
   console.log('PASS: actual frontend Ethereum service + local deployed Solidity contract');

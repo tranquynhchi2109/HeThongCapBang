@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ethers } from 'ethers';
@@ -8,7 +7,6 @@ import { createServer } from 'vite';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const rpcUrl = 'http://127.0.0.1:8545';
-const kubo = 'http://127.0.0.1:5001';
 const base = 'http://127.0.0.1:5173';
 const rpc = new ethers.JsonRpcProvider(rpcUrl, 11155111);
 const evidence = process.env.BROWSER_EVIDENCE_DIR;
@@ -83,7 +81,7 @@ async function makePage(account, viewport = { width: 1440, height: 900 }) {
   });
   page.on('console', message => {
     if (message.type() !== 'error') return;
-    if (['RPC outage', 'IPFS outage', 'History outage'].includes(activeCase) &&
+    if (['RPC outage', 'History outage'].includes(activeCase) &&
         /ERR_FAILED|Failed to load resource/.test(message.text())) return;
     unexpected.push(message.text());
   });
@@ -141,7 +139,6 @@ try {
   process.env.VITE_CONTRACT_ADDRESS = address;
   process.env.VITE_SEPOLIA_RPC_URL = rpcUrl;
   process.env.VITE_DEPLOYMENT_BLOCK = String(deployment.blockNumber);
-  process.env.VITE_IPFS_GATEWAY = '/api/ipfs/';
   process.env.VITE_PUBLIC_URL = base;
 
   server = await createServer({ server: { host: '127.0.0.1', port: 5173, strictPort: true } });
@@ -160,57 +157,24 @@ try {
   await screenshot(admin, 'desktop-mint');
   pass();
 
-  begin('Private issuance, recovery download and on-chain privacy');
-  const recovery = await downloadFrom(admin, () => button(admin, 'Ký và cấp chứng chỉ').click());
+  begin('Public issuance directly on-chain without storage service');
+  await button(admin, 'Ký và cấp chứng chỉ').click();
   await visible(text(admin, 'Đã cấp chứng chỉ #21'));
-  const share = await admin.locator('textarea[readonly]').inputValue();
-  const shareUrl = new URL(share);
-  const secret = new URLSearchParams(shareUrl.hash.slice(1)).get('key');
-  const recoveryData = JSON.parse(await readFile(await recovery.path(), 'utf8'));
-  assert.match(secret, /^[a-f0-9]{64}$/);
-  assert.equal(recoveryData.link, share);
-  assert.equal(recoveryData.chainId, '11155111');
-  assert.equal(recoveryData.recipient, student);
-  assert.equal(recoveryData.contract, address);
-  const stored = await contract.certificateDetails(21);
-  assert.equal(stored.studentName, 'PRIVATE_IPFS_V1');
-  assert.equal(stored.courseName, 'Encrypted credential');
-  assert.equal(stored.grade, 'Private');
-  assert.equal(stored.imageURL, 'ipfs://' + recoveryData.cid + '#sha256=' + recoveryData.sha256);
+  const stored=await contract.certificateDetails(21);
+  assert.equal(stored.studentName,'Demo Student');
+  assert.equal(stored.courseName,'Blockchain');
+  assert.equal(stored.grade,'Giỏi');
+  assert.equal(stored.imageURL,'');
+  assert.equal(await contract.verifyCertificate(21),true);
+  const share=base+'/?verify=21&contract='+address.toLowerCase()+'&chain=11155111';
   pass();
 
-  begin('Real Kubo pin, ciphertext and signed SHA-256');
-  const pinResponse = await fetch(kubo + '/api/v0/pin/ls?arg=' + recoveryData.cid, { method: 'POST' });
-  assert.equal(pinResponse.status, 200);
-  assert.equal((await pinResponse.json()).Keys[recoveryData.cid].Type, 'recursive');
-  const gateway = await fetch(base + '/api/ipfs/' + recoveryData.cid);
-  assert.equal(gateway.status, 200);
-  const encrypted = Buffer.from(await gateway.arrayBuffer());
-  assert.equal(createHash('sha256').update(encrypted).digest('hex'), recoveryData.sha256);
-  for (const plaintext of ['Demo Student', 'Blockchain', 'Giỏi', secret]) {
-    assert.equal(encrypted.includes(plaintext), false);
-  }
-  if (evidence) await writeFile(join(evidence, 'ipfs-evidence.json'), JSON.stringify({
-    cid: recoveryData.cid,
-    sha256: recoveryData.sha256,
-    pin: 'recursive',
-    ciphertextBytes: encrypted.length,
-  }, null, 2));
-  pass();
-
-  begin('Walletless verification, wrong key and private link');
-  verifier = await makePage();
+  begin('Walletless verification through bound link');
+  verifier=await makePage();
   await verifier.goto(share);
-  await visible(text(verifier, 'Bản ghi chứng chỉ hợp lệ'));
-  assert.ok(!verifier.url().includes('#key='));
-  await verifier.getByLabel('Khóa truy cập').fill('00'.repeat(32));
-  await button(verifier, 'Giải mã và đối chiếu').click();
-  await visible(text(verifier, 'Khóa không khớp hoặc hồ sơ mã hóa không hợp lệ'));
-  await verifier.getByLabel('Khóa truy cập').fill(secret);
-  await button(verifier, 'Giải mã và đối chiếu').click();
-  await visible(text(verifier, 'Demo Student'));
-  await visible(text(verifier, 'Đã kiểm tra mã băm và giải mã hồ sơ gốc.'));
-  await screenshot(verifier, 'desktop-verify');
+  await visible(text(verifier,'Bản ghi chứng chỉ hợp lệ'));
+  await visible(text(verifier,'Demo Student'));
+  await screenshot(verifier,'desktop-verify');
   pass();
 
   begin('Student ownership and share links');
@@ -219,20 +183,11 @@ try {
   await connect(holder);
   await visible(text(holder, 'Chứng chỉ của tôi'));
   assert.equal(await button(holder, 'Quản trị').count(), 0);
-  await holder.getByRole('button').filter({ hasText: 'Hồ sơ riêng tư' }).click();
-  await holder.getByLabel('Khóa truy cập').fill('00'.repeat(32));
-  await button(holder, 'Mở hồ sơ').click();
-  await visible(text(holder, 'Khóa không khớp hoặc hồ sơ mã hóa không hợp lệ'));
-  await holder.getByLabel('Khóa truy cập').fill(secret);
-  await button(holder, 'Mở hồ sơ').click();
-  await visible(text(holder, 'Demo Student'));
+  await holder.getByRole('button').filter({hasText:'Demo Student'}).click();
   await button(holder, 'Sao chép link xác thực').click();
   await visible(text(holder, 'Đã sao chép liên kết'));
   const publicLink = await holder.evaluate(() => navigator.clipboard.readText());
-  assert.equal(publicLink, share.split('#')[0]);
-  holder.once('dialog', dialog => dialog.accept());
-  await button(holder, 'Sao chép link kèm khóa').click();
-  assert.ok((await holder.evaluate(() => navigator.clipboard.readText())) === share, 'private clipboard must match');
+  assert.equal(publicLink,share);
   pass();
 
   begin('PDF and PNG browser downloads');
@@ -265,18 +220,12 @@ try {
   await button(holder, 'Đóng').click();
   pass();
 
-  begin('Wallet cancellation, recovery and interrupted transaction');
+  begin('Wallet cancellation and retry');
   await fillMint(admin, student, 22, 'Demo Recovery');
   await admin.evaluate(() => window.testWallet.rejectNext('personal_sign'));
-  const rejected = await downloadFrom(admin, () => button(admin, 'Ký và cấp chứng chỉ').click());
-  const rejectedData = JSON.parse(await readFile(await rejected.path(), 'utf8'));
+  await button(admin,'Ký và cấp chứng chỉ').click();
   await visible(admin.getByRole('alert'));
-  assert.equal(await contract.certificateStatus(22), 0n);
-  assert.equal(rejectedData.tokenId, 22);
-  assert.match(rejectedData.sha256, /^[a-f0-9]{64}$/);
-  const rejectedPin = await fetch(kubo + '/api/v0/pin/ls?arg=' + rejectedData.cid, { method: 'POST' });
-  assert.equal(rejectedPin.status, 200);
-  await admin.getByRole('checkbox').uncheck();
+  assert.equal(await contract.certificateStatus(22),0n);
   await admin.evaluate(() => window.testWallet.rejectNext('eth_sendTransaction'));
   await button(admin, 'Ký và cấp chứng chỉ').click();
   await visible(admin.getByRole('alert'));
@@ -303,7 +252,6 @@ try {
   pass();
 
   begin('Excel batch partial failure and retry');
-  await admin.getByLabel('Lưu hồ sơ riêng tư trên IPFS').uncheck();
   await excel.setInputFiles(workbook([{ ...sample, tokenId: 23 }, { ...sample, tokenId: 24 }]));
   await visible(text(admin, '0/2 đã cấp'));
   await admin.evaluate(() => window.testWallet.rejectNext('personal_sign'));
@@ -316,18 +264,14 @@ try {
   assert.equal(await contract.certificateStatus(23), 1n);
   pass();
 
-  begin('Excel private batch and access download');
-  await button(admin, 'Xóa danh sách').click();
-  await admin.getByLabel('Lưu hồ sơ riêng tư trên IPFS').check();
-  await excel.setInputFiles(workbook([{ ...sample, tokenId: 25 }]));
-  await visible(text(admin, '0/1 đã cấp'));
-  await downloadFrom(admin, () => button(admin, 'Cấp / thử lại dòng lỗi').click());
-  await visible(text(admin, '1/1 đã cấp'));
-  const accessBatch = await downloadFrom(admin, () => button(admin, 'Tải khóa riêng tư').click());
-  const batchData = JSON.parse(await readFile(await accessBatch.path(), 'utf8'));
-  assert.equal(batchData[0].tokenId, 25);
-  assert.equal((await contract.certificateDetails(25)).studentName, 'PRIVATE_IPFS_V1');
-  await screenshot(admin, 'desktop-batch');
+  begin('Excel batch additional issuance');
+  await button(admin,'Xóa danh sách').click();
+  await excel.setInputFiles(workbook([{...sample,tokenId:25}]));
+  await visible(text(admin,'0/1 đã cấp'));
+  await button(admin,'Cấp / thử lại dòng lỗi').click();
+  await visible(text(admin,'1/1 đã cấp'));
+  assert.equal((await contract.certificateDetails(25)).studentName,'Demo Batch');
+  await screenshot(admin,'desktop-batch');
   pass();
 
   begin('Live stats, search and status filter');
@@ -345,7 +289,7 @@ try {
   await admin.getByLabel('Trạng thái chứng chỉ').selectOption('all');
   pass();
 
-  begin('Revocation, same-tab private link and updated stats');
+  begin('Revocation, public link and updated stats');
   await button(admin, 'Thu hồi').click();
   const revoke = admin.getByRole('dialog', { name: 'Thu hồi #21' });
   assert.equal(await button(revoke, 'Xác nhận thu hồi').isEnabled(), false);
@@ -355,8 +299,6 @@ try {
   await visible(admin.getByRole('cell', { name: 'Đã thu hồi', exact: true }));
   await verifier.goto(share);
   await visible(text(verifier, 'Chứng chỉ đã thu hồi'));
-  assert.equal(await button(verifier, 'Giải mã và đối chiếu').count(), 0);
-  assert.ok(!verifier.url().includes('#key='));
   const reason = await contract.revocationReason(21);
   assert.equal(reason, 'Browser test');
   await button(admin, 'Tổng quan').click();
@@ -447,16 +389,6 @@ try {
   assert.equal(await button(admin, 'Hồ sơ của tôi').count(), 0);
   pass();
 
-  begin('IPFS outage');
-  await verifier.goto(base + '/?verify=25');
-  await visible(text(verifier, 'Bản ghi chứng chỉ hợp lệ'));
-  await verifier.route('**/api/ipfs/*', route => route.abort('failed'));
-  await verifier.getByLabel('Khóa truy cập').fill(new URLSearchParams(new URL(batchData[0].link).hash.slice(1)).get('key'));
-  await button(verifier, 'Giải mã và đối chiếu').click();
-  await visible(text(verifier, 'Không kết nối được IPFS. Vui lòng thử lại.'));
-  await verifier.unroute('**/api/ipfs/*');
-  pass();
-
   begin('RPC outage');
   await verifier.route(rpcUrl + '/', route => route.abort('failed'));
   await verifier.goto(base + '/?verify=22');
@@ -505,8 +437,8 @@ try {
     pass();
   }
 
-  begin('Chain receipts and no private key in HTTP requests');
-  assert.equal(requests.some(request => request.url.includes(secret) || request.body?.includes(secret)), false);
+  begin('Chain receipts and no external storage API requests');
+  assert.equal(requests.some(request => new URL(request.url).pathname.startsWith('/api/ipfs')), false);
   const allIssued = await contract.queryFilter(contract.filters.CertificateIssued());
   assert.equal(allIssued.length, 52);
   const issued = allIssued.filter(event => event.args[0] < 100n);

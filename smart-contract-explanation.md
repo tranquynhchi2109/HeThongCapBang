@@ -5,6 +5,6 @@ Certificate là registry chứng chỉ học tập không chuyển nhượng, kh
 
 `revokeCertificate` đổi Active → Revoked, lưu thời gian và lý do, giảm số đang hiệu lực, giữ nguyên ID và metadata. Token ID không được cấp lại. `getCertificateIds`, `getCertificateIdsByOwner` hỗ trợ phân trang. `transferFrom`, `approve`, `setApprovalForAll` từ chối mọi chuyển nhượng.
 
-Chế độ riêng tư: không đổi ABI; frontend ghi marker PRIVATE_IPFS_V1, CID + SHA-256 của ciphertext vào imageURL, metadata mã hóa ngoài chuỗi. Ví nhận, ID, thời điểm, CID, trạng thái vẫn công khai. Không tuyên bố dữ liệu đã công khai có thể xóa.
+Bản hiện tại lưu metadata giả lập trực tiếp on-chain, giữ nguyên ABI V2; trường imageURL để rỗng khi cấp. Không sử dụng dữ liệu cá nhân thật.
 
 Compile và test: Solidity 0.8.20, optimizer 200, `forge test -vv`. Xem test/Certificate.t.sol và docs/ARCHITECTURE.md.

@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:privacy": "node --test test/privacy.test.mjs"
+    "test:documents": "node --test test/documents.test.mjs"
   },
   "dependencies": {
     "ethers": "^6.16.0",

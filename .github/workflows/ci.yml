@@ -23,7 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node --test test/privacy.test.mjs test/documents.test.mjs
+      - run: node --test test/documents.test.mjs
   integration:
     runs-on: ubuntu-latest
     steps:
@@ -43,7 +43,7 @@ jobs:
             sleep 1
           done
           node test/integration.mjs
-  browser-ipfs:
+  browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -57,22 +57,19 @@ jobs:
       - run: npm install --prefix /tmp/qnu-playwright --no-save playwright@1.56.1
       - run: /tmp/qnu-playwright/node_modules/.bin/playwright install --with-deps chromium
       - run: forge build
-      - name: Run browser end-to-end test against Anvil and Kubo
+      - name: Run browser end-to-end test against Anvil
         run: |
           anvil --chain-id 11155111 > /tmp/anvil.log 2>&1 &
-          docker run -d --rm --name qnu-ipfs -p 127.0.0.1:5001:5001 -p 127.0.0.1:8080:8080 ipfs/kubo:v0.32.1
-          trap 'docker stop qnu-ipfs || true' EXIT
           for i in {1..60}; do
-            if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && curl -fsS -X POST http://127.0.0.1:5001/api/v0/version >/dev/null; then break; fi
+            if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1; then break; fi
             sleep 1
           done
           cast chain-id --rpc-url http://127.0.0.1:8545
-          curl -fsS -X POST http://127.0.0.1:5001/api/v0/version
           PLAYWRIGHT_MODULE=/tmp/qnu-playwright/node_modules/playwright/index.mjs \
             BROWSER_EVIDENCE_DIR=/tmp/qnu-browser-evidence node test/browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-ipfs-evidence
+          name: browser-evidence
           path: /tmp/qnu-browser-evidence/
           if-no-files-found: ignore

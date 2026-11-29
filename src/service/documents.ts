@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { jpegPdf } from './pdf.mjs';
 import type { CertificateData } from '../types';
-import { verificationLink } from './privateCertificate';
+import { verificationLink, isLegacyRecord } from './verification';
 export function downloadBlob(blob:Blob,name:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);}
 export function makeQR(text:string){const qr=qrcode(0,'M');qr.addData(text,'Byte');qr.make();return qr;}
 export function qrDataUrl(text:string){return makeQR(text).createDataURL(5,20);}
@@ -18,6 +18,7 @@ export function certificateCanvas(cert:CertificateData){
  drawQR(ctx,verificationLink(cert.tokenId),1250,825,220);return canvas;
 }
 export async function exportCertificate(cert:CertificateData,format:'png'|'pdf'){
+ if(isLegacyRecord(cert)||cert.status!=='active')throw Error('Không thể xuất tài liệu của bản ghi này');
  const canvas=certificateCanvas(cert);
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Không xuất được chứng chỉ')),format==='png'?'image/png':'image/jpeg',0.94));
  if(format==='png')downloadBlob(blob,'certificate-'+cert.tokenId+'.png');
