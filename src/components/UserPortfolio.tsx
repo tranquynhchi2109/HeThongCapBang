@@ -1,4 +1,5 @@
 import Modal from './Modal';
+import CertificateCard from './CertificateCard';
 import React,{useEffect,useState,useRef,useCallback} from 'react';
 import {fetchMyCertificates,verifyCertificateOnChain} from '../service/ethereum';
 import type {CertificateData} from '../types';

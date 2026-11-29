@@ -186,7 +186,12 @@ try {
   await connect(holder);
   await visible(text(holder, 'Chứng chỉ của tôi'));
   assert.equal(await button(holder, 'Quản trị').count(), 0);
-  await holder.getByRole('button').filter({hasText:'Demo Student'}).click();
+  const ownedCard=holder.getByRole('button').filter({hasText:'Demo Student'});
+  await visible(ownedCard);
+  assert.equal(await ownedCard.locator('.certificate-preview').count(),1);
+  assert.deepEqual(unexpected,[]);
+  await ownedCard.click();
+  await visible(holder.getByRole('dialog',{name:'Chi tiết chứng chỉ'}).getByText('Demo Student',{exact:true}));
   await button(holder, 'Sao chép link xác thực').click();
   await visible(text(holder, 'Đã sao chép liên kết'));
   const publicLink = await holder.evaluate(() => navigator.clipboard.readText());
