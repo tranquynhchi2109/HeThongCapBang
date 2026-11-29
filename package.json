@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build --ssr src/prerender.tsx --outDir .prerender --emptyOutDir && node scripts/prerender.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:documents": "node --test test/documents.test.mjs"
+    "test:documents": "node --test test/documents.test.mjs",
+    "test:seo": "node --test test/seo.test.mjs"
   },
   "dependencies": {
     "ethers": "^6.16.0",

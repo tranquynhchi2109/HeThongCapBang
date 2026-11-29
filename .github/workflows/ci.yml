@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm run test:seo
       - run: node --test test/documents.test.mjs
   integration:
     runs-on: ubuntu-latest

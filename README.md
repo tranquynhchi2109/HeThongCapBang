@@ -130,3 +130,6 @@ vercel.json                    Build frontend
 - Chưa có kiểm toán độc lập chuyên sâu; không khẳng định bảo mật tuyệt đối.
 - [Kiến trúc](docs/ARCHITECTURE.md) · [Smart Contract](smart-contract-explanation.md) · [Use Case](usecare.md).
 - [Mã nguồn gốc](https://github.com/NguyenNgocHai2811/blockchain-certificat) và [nhánh original-backup](https://github.com/tranquynhchi2109/HeThongCapBang/tree/original-backup) được giữ nguyên. Chưa có tệp LICENSE riêng.
+
+## Trang chủ và SEO
+Trang chủ public được thiết kế riêng theo phong cách cổng dịch vụ học thuật, có tra cứu nhanh, quy trình, FAQ và responsive. Build tạo HTML prerender để crawler đọc được nội dung trước JavaScript; hydration chỉ áp dụng trang chủ, các route xác thực dùng render client. Metadata, canonical, Open Graph, WebSite JSON-LD, robots.txt và sitemap.xml được cấu hình theo https://hethongcapbang.vercel.app/. Nếu đổi domain, cập nhật index.html và hai crawler files. Chạy `npm run build && npm run test:seo` để kiểm tra. Không bảo đảm thứ hạng tìm kiếm hoặc điểm Lighthouse khi chưa đo thực tế.
