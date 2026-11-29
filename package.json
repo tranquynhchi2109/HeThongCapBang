@@ -16,7 +16,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "qrcode-generator": "1.4.4"
+    "qrcode-generator": "1.4.4",
+    "@fontsource-variable/noto-sans": "5.2.10"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

@@ -148,6 +148,9 @@ try {
   begin('Admin wallet, empty dashboard and accessible grade');
   admin = await makePage(accounts[0]);
   await admin.goto(base);
+  await admin.evaluate(()=>document.fonts.ready);
+  assert.match(await admin.locator('h1').evaluate(el=>getComputedStyle(el).fontFamily),/Noto Sans Variable/);
+  assert.ok(await admin.evaluate(async()=>{const faces=await document.fonts.load('600 32px "Noto Sans Variable"','Tiếng Việt Nguyễn Đình Viễn chứng chỉ');return faces.length>0&&faces.every(f=>f.status==='loaded')}));
   await screenshot(admin, 'desktop-home');
   await connect(admin);
   await visible(text(admin, 'Tổng quan hệ thống'));
